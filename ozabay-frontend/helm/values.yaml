@@ -37,7 +37,7 @@ httpRoute:
     - name: main-gateway
       namespace: gateway
       # TLS chalu hone ke baad "https" karo (DEPLOY.md Phase 3.4)
-      sectionName: http
+      sectionName: https
   # public/videos mein 17 MB tak ki video hai. Envoy ka default 15s timeout slow
   # connection pe use beech mein kaat deta, isliye /videos pe timeout band ("0s").
   rules:

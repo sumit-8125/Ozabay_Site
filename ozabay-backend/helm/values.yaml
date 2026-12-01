@@ -56,7 +56,7 @@ httpRoute:
     - name: main-gateway
       namespace: gateway
       # TLS chalu hone ke baad "https" karo (DEPLOY.md Phase 3.4)
-      sectionName: http
+      sectionName: https
   # Har path apna timeout rakh sakta hai. Envoy ka default 15s hai, jo lambe video stream kaat deta hai.
   # "0s" = request timeout band.
   rules:

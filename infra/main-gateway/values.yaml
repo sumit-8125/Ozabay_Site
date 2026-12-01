@@ -18,7 +18,7 @@ gateway:
 #   2. certManager.createIssuers: true + email bharo, tls.enabled: true
 #   3. Certificate Ready ho jaye to apps ka sectionName "https" aur redirectToHttps: true
 tls:
-  enabled: false
+  enabled: true
   # true = cert-manager Let's Encrypt se certificate banayega.
   # false = secret khud banao: kubectl -n gateway create secret tls ozabay-tls --cert=... --key=...
   useCertManager: true
@@ -32,9 +32,9 @@ tls:
 
 certManager:
   # ClusterIssuers (letsencrypt-staging + letsencrypt-prod) banane hain? cert-manager install hona chahiye.
-  createIssuers: false
+  createIssuers: true
   # Let's Encrypt expiry notices is email pe aayenge
-  email: ""
+  email: "ozabay.official@gmail.com"
 
 # HTTP -> HTTPS 301 redirect (tls.dnsNames ke liye). Certificate Ready hone ke baad hi on karo.
 redirectToHttps: false

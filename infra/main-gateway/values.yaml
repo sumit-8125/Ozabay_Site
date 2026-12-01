@@ -37,4 +37,4 @@ certManager:
   email: "ozabay.official@gmail.com"
 
 # HTTP -> HTTPS 301 redirect (tls.dnsNames ke liye). Certificate Ready hone ke baad hi on karo.
-redirectToHttps: false
+redirectToHttps: true

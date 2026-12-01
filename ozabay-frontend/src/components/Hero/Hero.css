@@ -1,0 +1,961 @@
+
+/* =========================================================
+   OZABAY — LUXURY HERO SECTION
+   Theme: Navy & Gold
+   Structure: Base → Media → Content → Effects → Controls
+             → Animations → Responsive → Accessibility
+   ========================================================= */
+
+
+/* =========================================================
+   1. THEME VARIABLES & BASE STYLES
+   ========================================================= */
+
+.ozb-hero {
+    --mx: 50%;
+    --my: 50%;
+    --tilt-x: 0deg;
+    --tilt-y: 0deg;
+    --tilt-offset-x: 0px;
+    --tilt-offset-y: 0px;
+    --hero-navy: #071a36;
+    --hero-navy-deep: #051228;
+    --hero-gold: #c9a45c;
+    --hero-gold-soft: #dcc08a;
+
+    --hero-serif: "Playfair Display", "Cormorant Garamond", Georgia, serif;
+    --hero-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+
+    min-height: clamp(600px, 48vw, 760px);
+
+    color: #fff;
+    background: var(--hero-navy-deep);
+}
+
+.ozb-hero *,
+.ozb-hero *::before,
+.ozb-hero *::after {
+    box-sizing: border-box;
+}
+
+
+/* =========================================================
+   2. HERO BACKGROUND & MEDIA
+   ========================================================= */
+
+.ozb-hero__media {
+    position: absolute;
+    inset: 0;
+
+    overflow: hidden;
+    perspective: 1500px;
+}
+
+.ozb-hero__slide {
+    position: absolute;
+    inset: -3%;
+
+    background-size: cover;
+    background-position: center right;
+
+    opacity: 0;
+    transform-style: preserve-3d;
+    transform: scale(1.045) perspective(1500px) rotateX(var(--tilt-y)) rotateY(var(--tilt-x)) translate3d(var(--tilt-offset-x), var(--tilt-offset-y), 0);
+
+    transition:
+        opacity 1s ease,
+        transform 0.18s ease-out;
+}
+
+.ozb-hero__slide.is-active {
+    opacity: 1;
+    will-change: transform, opacity;
+}
+
+.ozb-hero__slide[style*="background-image"] {
+    background-size: cover;
+    background-position: center;
+}
+
+.ozb-hero__video {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+
+    display: block;
+    width: 100%;
+    height: 100%;
+
+    object-fit: cover;
+
+}
+
+
+/* =========================================================
+   3. BACKGROUND OVERLAYS & CINEMATIC TEXTURES
+   ========================================================= */
+
+.ozb-hero__media::after {
+    content: "";
+
+    position: absolute;
+    inset: 0;
+
+    background: linear-gradient(
+        90deg,
+        rgba(5, 18, 40, 0.96) 0%,
+        rgba(7, 26, 54, 0.78) 32%,
+        rgba(7, 26, 54, 0.24) 59%,
+        rgba(7, 26, 54, 0.05) 100%
+    );
+
+    pointer-events: none;
+}
+
+.ozb-hero__media-glow {
+    position: absolute;
+    inset: 0;
+
+    background: radial-gradient(
+        circle at 72% 48%,
+        rgba(201, 164, 92, 0.12),
+        transparent 28%
+    );
+
+    mix-blend-mode: screen;
+    pointer-events: none;
+}
+
+.ozb-hero__shine {
+    position: absolute;
+    inset: -25%;
+
+    background:
+        radial-gradient(
+            circle at var(--mx) var(--my),
+            rgba(255, 255, 255, 0.2),
+            transparent 18%
+        ),
+        linear-gradient(
+            115deg,
+            transparent 34%,
+            rgba(255, 255, 255, 0.08) 49%,
+            transparent 63%
+        );
+
+    mix-blend-mode: screen;
+    pointer-events: none;
+
+    transform: translate3d(
+        calc((var(--mx) - 50%) * 0.1),
+        calc((var(--my) - 50%) * 0.1),
+        0
+    );
+
+    transition: transform 0.12s ease-out;
+}
+
+.ozb-hero__grain {
+    position: absolute;
+    inset: 0;
+
+    opacity: 0.07;
+
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.45'/%3E%3C/svg%3E");
+
+    mix-blend-mode: soft-light;
+    pointer-events: none;
+}
+
+
+/* =========================================================
+   4. MAIN HERO LAYOUT
+   ========================================================= */
+
+.ozb-hero__inner {
+    position: relative;
+    z-index: 5;
+
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 40px;
+
+    min-height: inherit;
+    max-width: 1720px;
+
+    margin: 0 auto;
+
+    padding:
+        82px
+        clamp(20px, 4.5vw, 72px)
+        110px
+        clamp(20px, 7.2vw, 110px);
+}
+
+.ozb-hero__content {
+    max-width: 620px;
+
+    animation: ozbHeroIn 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+
+/* =========================================================
+   5. HERO TYPOGRAPHY
+   ========================================================= */
+
+.ozb-hero__eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+
+    margin: 0 0 20px;
+
+    font: 400 11px/1 var(--hero-sans);
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.ozb-hero__eyebrow-line {
+    width: 42px;
+    height: 1px;
+
+    background: var(--hero-gold);
+}
+
+.ozb-hero__title {
+    margin: 0 0 28px;
+
+    font: 400 clamp(44px, 5.2vw, 78px)/1.02 var(--hero-serif);
+    letter-spacing: -0.01em;
+
+    color: #fff;
+}
+
+.ozb-hero__title em {
+    display: block;
+
+    color: var(--hero-gold);
+    font-style: italic;
+}
+
+.ozb-hero__text {
+    margin: 0 0 32px;
+
+    font: 300 clamp(15px, 1.3vw, 18px)/1.55 var(--hero-sans);
+
+    color: rgba(255, 255, 255, 0.88);
+}
+
+
+/* =========================================================
+   6. HERO CTA BUTTONS
+   ========================================================= */
+
+.ozb-hero__cta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+
+.ozb-hero__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+
+    padding: 13px 24px;
+
+    font: 400 14px/1 var(--hero-sans);
+
+    border: 1px solid transparent;
+    cursor: pointer;
+
+    transition:
+        transform 0.3s ease,
+        background-color 0.3s ease,
+        color 0.3s ease,
+        border-color 0.3s ease,
+        box-shadow 0.3s ease;
+}
+
+.ozb-hero__btn:hover {
+    transform: translateY(-3px);
+}
+
+
+/* Primary gold button */
+
+.ozb-hero__btn--gold {
+    color: #fff;
+    background: #b8935a;
+    border-color: #b8935a;
+
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.14);
+}
+
+.ozb-hero__btn--gold:hover {
+    color: var(--hero-navy-deep);
+
+    background: var(--hero-gold-soft);
+    border-color: var(--hero-gold-soft);
+
+    box-shadow: 0 18px 36px rgba(0, 0, 0, 0.22);
+}
+
+
+/* Secondary outline button */
+
+.ozb-hero__btn--outline {
+    color: #fff;
+
+    background: rgba(5, 18, 40, 0.12);
+    border-color: rgba(255, 255, 255, 0.82);
+
+    backdrop-filter: blur(8px);
+}
+
+.ozb-hero__btn--outline:hover {
+    color: var(--hero-gold-soft);
+    border-color: var(--hero-gold-soft);
+}
+
+
+/* =========================================================
+   7. HERO SIDE TAG
+   ========================================================= */
+
+.ozb-hero__tag {
+    align-self: flex-end;
+
+    margin: 0 6vw 4px 0;
+
+    font-family: var(--hero-sans);
+}
+
+.ozb-hero__tag-label {
+    margin: 0;
+
+    font-size: 10.5px;
+    line-height: 1.6;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.ozb-hero__tag-line {
+    display: block;
+
+    width: 68px;
+    height: 1px;
+
+    margin: 10px 0 14px;
+
+    background: var(--hero-gold);
+}
+
+.ozb-hero__tag-text {
+    margin: 0;
+
+    font-size: 13px;
+    font-weight: 300;
+    line-height: 1.55;
+
+    color: rgba(255, 255, 255, 0.9);
+}
+
+
+/* =========================================================
+   8. 3D VISUAL DEPTH & DECORATIVE EFFECTS
+   ========================================================= */
+
+.ozb-hero__visual-depth {
+    position: absolute;
+    z-index: 4;
+
+    top: 50%;
+    right: 6%;
+
+    width: min(48vw, 650px);
+    height: min(42vw, 560px);
+
+    transform: translateY(-46%);
+
+    perspective: 1400px;
+    pointer-events: none;
+}
+
+
+/* Main rotating halo */
+
+.ozb-hero__halo {
+    position: absolute;
+
+    top: 9%;
+    right: 5%;
+
+    width: 72%;
+    aspect-ratio: 1;
+
+    border: 1px solid rgba(201, 164, 92, 0.42);
+    border-radius: 50%;
+
+    animation: ozbOrbit 24s linear infinite;
+}
+
+.ozb-hero__halo::after {
+    content: "";
+
+    position: absolute;
+
+    top: 17%;
+    right: 12%;
+
+    width: 8px;
+    height: 8px;
+
+    border-radius: 50%;
+
+    background: var(--hero-gold);
+
+    box-shadow: 0 0 20px rgba(201, 164, 92, 0.8);
+}
+
+
+/* Secondary rotating halo */
+
+.ozb-hero__halo--small {
+    top: 23%;
+    right: 17%;
+
+    width: 48%;
+
+    border-style: dashed;
+    opacity: 0.62;
+
+    animation: ozbOrbitReverse 13s linear infinite;
+}
+
+
+/* Floating light orb */
+
+.ozb-hero__light-orb {
+    position: absolute;
+
+    top: 25%;
+    right: 24%;
+
+    width: 170px;
+    height: 170px;
+
+    border-radius: 50%;
+
+    background: radial-gradient(
+        circle,
+        rgba(255, 255, 255, 0.14),
+        rgba(201, 164, 92, 0.07) 35%,
+        transparent 70%
+    );
+
+    filter: blur(5px);
+
+    animation: floatOrb 5s ease-in-out infinite;
+}
+
+
+/* Product shadow */
+
+.ozb-hero__product-shadow {
+    position: absolute;
+
+    right: 12%;
+    bottom: 15%;
+
+    width: 50%;
+    height: 14%;
+
+    border-radius: 50%;
+
+    background: rgba(0, 0, 0, 0.28);
+
+    filter: blur(24px);
+    transform: rotate(-3deg);
+
+    animation: shadowPulse 5s ease-in-out infinite;
+}
+
+
+/* Floating depth lines */
+
+.ozb-hero__depth-line {
+    position: absolute;
+
+    width: 36%;
+    height: 1px;
+
+    background: linear-gradient(
+        90deg,
+        transparent,
+        var(--hero-gold),
+        transparent
+    );
+
+    opacity: 0.45;
+}
+
+.ozb-hero__depth-line--one {
+    top: 28%;
+    right: 0;
+
+    transform: rotate(-18deg);
+
+    animation: lineFloat 5s ease-in-out infinite;
+}
+
+.ozb-hero__depth-line--two {
+    right: 13%;
+    bottom: 22%;
+
+    transform: rotate(28deg);
+
+    animation: lineFloat 7s ease-in-out infinite reverse;
+}
+
+
+/* Floating gold particles */
+
+.ozb-hero__floating-dot {
+    position: absolute;
+
+    width: 5px;
+    height: 5px;
+
+    border-radius: 50%;
+
+    background: var(--hero-gold);
+
+    box-shadow: 0 0 15px rgba(201, 164, 92, 0.8);
+
+    animation: dotFloat 4s ease-in-out infinite;
+}
+
+.ozb-hero__floating-dot--one {
+    top: 18%;
+    right: 12%;
+}
+
+.ozb-hero__floating-dot--two {
+    bottom: 16%;
+    right: 43%;
+
+    animation-delay: 1.4s;
+}
+
+
+/* =========================================================
+   9. SLIDE METADATA & SCROLL INDICATOR
+   ========================================================= */
+
+.ozb-hero__slide-meta {
+    position: absolute;
+    z-index: 7;
+
+    right: clamp(24px, 5vw, 80px);
+    bottom: 95px;
+
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    font: 400 10px/1 var(--hero-sans);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+
+    color: rgba(255, 255, 255, 0.78);
+}
+
+.ozb-hero__slide-meta span {
+    color: var(--hero-gold);
+}
+
+.ozb-hero__slide-meta i {
+    display: block;
+
+    width: 32px;
+    height: 1px;
+
+    background: rgba(255, 255, 255, 0.45);
+}
+
+
+/* Vertical scroll indicator */
+
+.ozb-hero__scroll {
+    position: absolute;
+    z-index: 6;
+
+    bottom: 0;
+    left: clamp(20px, 2.4vw, 36px);
+
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    font: 400 9.5px/1.3 var(--hero-sans);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.ozb-hero__scroll i {
+    display: block;
+
+    width: 1px;
+    height: 40px;
+
+    margin-left: 2px;
+
+    background: rgba(255, 255, 255, 0.5);
+
+    animation: scrollPulse 2.2s ease-in-out infinite;
+}
+
+
+/* =========================================================
+   10. SLIDER CONTROLS & COUNTER
+   ========================================================= */
+
+.ozb-hero__controls {
+    position: absolute;
+    z-index: 8;
+
+    right: clamp(20px, 4.5vw, 72px);
+    bottom: 28px;
+
+    display: flex;
+    align-items: center;
+    gap: 18px;
+
+    font-family: var(--hero-sans);
+    color: #fff;
+}
+
+.ozb-hero__controls button {
+    display: inline-flex;
+
+    padding: 6px;
+
+    color: #fff;
+    background: transparent;
+    border: 0;
+
+    cursor: pointer;
+
+    transition:
+        color 0.3s ease,
+        transform 0.3s ease;
+}
+
+.ozb-hero__controls button:hover {
+    color: var(--hero-gold-soft);
+    transform: translateX(3px);
+}
+
+.ozb-hero__controls button:first-child:hover {
+    transform: translateX(-3px);
+}
+
+.ozb-hero__counter {
+    min-width: 86px;
+
+    padding-bottom: 6px;
+
+    font-size: 14px;
+    letter-spacing: 0.08em;
+
+    border-bottom: 1px solid rgba(255, 255, 255, 0.55);
+}
+
+.ozb-hero__counter em {
+    font-style: normal;
+    opacity: 0.6;
+}
+
+
+/* =========================================================
+   11. KEYFRAME ANIMATIONS
+   ========================================================= */
+
+/* Hero content entrance */
+
+@keyframes ozbHeroIn {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 18px, 0);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+
+/* Main halo rotation */
+
+@keyframes ozbOrbit {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+
+/* Reverse halo rotation */
+
+@keyframes ozbOrbitReverse {
+    to {
+        transform: rotate(-360deg);
+    }
+}
+
+
+/* Scroll indicator pulse */
+
+@keyframes scrollPulse {
+    50% {
+        opacity: 0.35;
+        transform: scaleY(0.65);
+        transform-origin: top;
+    }
+}
+
+
+/* Floating orb movement */
+
+@keyframes floatOrb {
+    0%,
+    100% {
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+
+    50% {
+        transform: translate3d(16px, -14px, 0) scale(1.06);
+    }
+}
+
+
+/* Product shadow breathing effect */
+
+@keyframes shadowPulse {
+    0%,
+    100% {
+        transform: scaleX(1);
+        opacity: 0.65;
+    }
+
+    50% {
+        transform: scaleX(0.82);
+        opacity: 0.4;
+    }
+}
+
+
+/* Depth line movement */
+
+@keyframes lineFloat {
+    0%,
+    100% {
+        translate: 0 0;
+        opacity: 0.35;
+    }
+
+    50% {
+        translate: 10px -8px;
+        opacity: 0.7;
+    }
+}
+
+
+/* Floating particle movement */
+
+@keyframes dotFloat {
+    0%,
+    100% {
+        transform: translate3d(0, 0, 0);
+    }
+
+    50% {
+        transform: translate3d(8px, -16px, 0);
+    }
+}
+
+
+/* =========================================================
+   12. RESPONSIVE — SMALL DESKTOP & LAPTOP
+   ========================================================= */
+
+@media (max-width: 1100px) {
+    .ozb-hero__visual-depth {
+        right: -2%;
+
+        width: 430px;
+        height: 420px;
+
+        opacity: 0.78;
+    }
+
+    .ozb-hero__tag {
+        display: none;
+    }
+}
+
+
+/* =========================================================
+   13. RESPONSIVE — TABLET
+   ========================================================= */
+
+@media (max-width: 820px) {
+    .ozb-hero__visual-depth {
+        top: 42%;
+        right: -7%;
+
+        width: 390px;
+        height: 400px;
+
+        opacity: 0.62;
+    }
+
+    .ozb-hero__content {
+        max-width: 560px;
+    }
+
+    .ozb-hero__media::after {
+        background: linear-gradient(
+            90deg,
+            rgba(5, 18, 40, 0.94),
+            rgba(7, 26, 54, 0.78) 48%,
+            rgba(7, 26, 54, 0.35)
+        );
+    }
+
+    .ozb-hero__slide-meta {
+        bottom: 92px;
+    }
+}
+
+
+/* =========================================================
+   14. RESPONSIVE — MOBILE
+   ========================================================= */
+
+@media (max-width: 640px) {
+    .ozb-hero {
+        min-height: 690px;
+    }
+
+    .ozb-hero__inner {
+        align-items: flex-end;
+
+        padding: 72px 20px 116px;
+    }
+
+    .ozb-hero__slide {
+        background-position: 68% center;
+    }
+
+    .ozb-hero__media::after {
+        background: linear-gradient(
+            180deg,
+            rgba(5, 18, 40, 0.22),
+            rgba(5, 18, 40, 0.72) 45%,
+            rgba(5, 18, 40, 0.98) 86%
+        );
+    }
+
+    /* Compact decorative depth effects */
+
+    .ozb-hero__visual-depth {
+        top: 18px;
+        right: -32px;
+
+        width: 300px;
+        height: 230px;
+
+        opacity: 0.72;
+    }
+
+    .ozb-hero__halo {
+        right: 8%;
+        width: 65%;
+    }
+
+    .ozb-hero__halo--small {
+        right: 19%;
+        width: 42%;
+    }
+
+    .ozb-hero__light-orb {
+        top: 27%;
+        right: 28%;
+
+        width: 110px;
+        height: 110px;
+    }
+
+    /* Mobile-only visibility adjustments */
+
+    .ozb-hero__scroll {
+        display: none;
+    }
+
+    .ozb-hero__slide-meta {
+        left: 20px;
+        right: auto;
+        bottom: 77px;
+    }
+
+    .ozb-hero__controls {
+        right: 20px;
+        bottom: 20px;
+    }
+
+    /* Compact CTA buttons */
+
+    .ozb-hero__cta {
+        gap: 10px;
+    }
+
+    .ozb-hero__btn {
+        padding: 12px 17px;
+
+        font-size: 12px;
+    }
+}
+
+
+/* =========================================================
+   15. ACCESSIBILITY — REDUCED MOTION
+   ========================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+    .ozb-hero__slide,
+    .ozb-hero__shine {
+        transition: none;
+    }
+
+    .ozb-hero__halo,
+    .ozb-hero__light-orb,
+    .ozb-hero__product-shadow,
+    .ozb-hero__depth-line,
+    .ozb-hero__floating-dot,
+    .ozb-hero__scroll i {
+        animation: none;
+    }
+}

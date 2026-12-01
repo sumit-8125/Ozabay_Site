@@ -1,0 +1,172 @@
+.signup {
+  width: 100%;
+}
+
+.signup__title {
+  margin: 0;
+  font-size: clamp(30px, 4vw, 44px);
+  line-height: 1.12;
+  text-transform: capitalize;
+}
+
+.signup__intro {
+  margin: 12px 0 24px;
+  color: #68717e;
+  line-height: 1.6;
+}
+
+.signup__form {
+  gap: 14px;
+}
+
+.signup__account-types {
+  min-width: 0;
+  margin: 0 0 4px;
+  padding: 0;
+  border: 0;
+}
+
+.signup__account-types legend {
+  margin-bottom: 10px;
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.signup__options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.signup__option {
+  position: relative;
+  display: flex;
+  min-height: 78px;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 14px;
+  border: 1px solid rgba(7, 26, 54, 0.16);
+  border-radius: 12px;
+  background: #fff;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    background 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.signup__option:hover {
+  border-color: var(--gold);
+}
+
+.signup__option.is-selected {
+  border-color: var(--gold);
+  background: #fbf7ef;
+  box-shadow: 0 0 0 2px rgba(201, 164, 92, 0.14);
+}
+
+.signup__option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.signup__option input:focus-visible + .signup__radio {
+  outline: 3px solid rgba(201, 164, 92, 0.5);
+  outline-offset: 3px;
+}
+
+.signup__radio {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  place-items: center;
+  margin-top: 2px;
+  border: 1.5px solid #9ba2ab;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.signup__option.is-selected .signup__radio {
+  border-color: var(--gold);
+}
+
+.signup__option.is-selected .signup__radio::after {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gold);
+  content: "";
+}
+
+.signup__option-copy {
+  display: grid;
+  gap: 5px;
+}
+
+.signup__option-copy strong {
+  color: var(--navy);
+  font-size: 13px;
+}
+
+.signup__option-copy small {
+  color: #68717e;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.signup__field {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 4px;
+  color: var(--navy);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.signup__field input {
+  width: 100%;
+  height: 3rem;
+  box-sizing: border-box;
+}
+
+.signup__submit {
+  width: 100%;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.signup__divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0 14px;
+  color: #8a929e;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.signup__divider::before,
+.signup__divider::after {
+  height: 1px;
+  flex: 1;
+  background: rgba(7, 26, 54, 0.12);
+  content: "";
+}
+
+.signup__signin {
+  margin: 20px 0 0;
+  color: #68717e;
+  text-align: center;
+}
+
+@media (max-width: 520px) {
+  .signup__options {
+    grid-template-columns: 1fr;
+  }
+}

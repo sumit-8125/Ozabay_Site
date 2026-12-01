@@ -1,0 +1,68 @@
+# OzaBay frontend — Helm values
+# CI pipeline image.repository aur image.tag khud set karti hai (--set). Baaki yahan badlo.
+
+image:
+  repository: ghcr.io/sumit-8125/ozabay_site-frontend
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# GHCR package private ho to pull secret ka naam do, jaise: [{ name: ghcr-pull }]
+imagePullSecrets: []
+
+replicaCount: 1
+# nginx-unprivileged 8080 pe sunta hai
+containerPort: 8080
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
+
+probes:
+  path: /healthz
+
+service:
+  port: 80
+
+# "/" frontend pe jaata hai. /api aur /uploads backend ke HTTPRoute mein hain;
+# lamba path pehle match hota hai, isliye dono routes saath chal jaate hain.
+httpRoute:
+  enabled: true
+  hostnames:
+    - ozabay.com
+    - www.ozabay.com
+  parentRefs:
+    - name: main-gateway
+      namespace: gateway
+      # TLS chalu hone ke baad "https" karo (DEPLOY.md Phase 3.4)
+      sectionName: http
+  # public/videos mein 17 MB tak ki video hai. Envoy ka default 15s timeout slow
+  # connection pe use beech mein kaat deta, isliye /videos pe timeout band ("0s").
+  rules:
+    - path: /videos
+      timeout: 0s
+    - path: /
+      timeout: 60s
+
+podAnnotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 101
+  runAsGroup: 101
+  fsGroup: 101
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+fullnameOverride: ""

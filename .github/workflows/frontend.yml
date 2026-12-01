@@ -1,0 +1,27 @@
+name: frontend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ozabay-frontend/**"
+      - ".github/workflows/frontend.yml"
+      - ".github/workflows/_build-deploy.yml"
+      - "infra/scripts/helm-deploy.sh"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-ozabay-frontend
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  frontend:
+    uses: ./.github/workflows/_build-deploy.yml
+    with:
+      app: ozabay-frontend
+      image-suffix: frontend
+    secrets: inherit

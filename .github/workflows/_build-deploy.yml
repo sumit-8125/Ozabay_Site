@@ -1,0 +1,120 @@
+# Reusable workflow: Docker image build -> GHCR push -> VPS pe Helm deploy (SSH se).
+# backend.yml aur frontend.yml isi ko call karte hain.
+#
+# Zaroori GitHub secrets (Settings -> Secrets and variables -> Actions):
+#   VPS_HOST         VPS ka IP ya hostname
+#   VPS_USER         deploy user (jaise: sumit)
+#   VPS_SSH_KEY      us user ki private key (poora text)
+#   VPS_KNOWN_HOSTS  `ssh-keyscan -H <VPS_HOST>` ka output
+#   VPS_PORT         (optional) SSH port, default 22
+name: build-deploy
+
+on:
+  workflow_call:
+    inputs:
+      app:
+        description: "App folder aur Helm release ka naam (ozabay-backend / ozabay-frontend)"
+        type: string
+        required: true
+      image-suffix:
+        description: "GHCR image suffix (backend / frontend)"
+        type: string
+        required: true
+      namespace:
+        type: string
+        default: ozabay
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.vars.outputs.image }}
+    env:
+      APP: ${{ inputs.app }}
+      IMAGE_SUFFIX: ${{ inputs.image-suffix }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # GHCR image path lowercase hona chahiye (sumit-8125/Ozabay_Site -> sumit-8125/ozabay_site)
+      - name: Image name
+        id: vars
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}-${IMAGE_SUFFIX}" >> "$GITHUB_OUTPUT"
+
+      - name: Helm lint
+        run: helm lint "$APP/helm"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: ${{ inputs.app }}
+          push: true
+          tags: |
+            ${{ steps.vars.outputs.image }}:${{ github.sha }}
+            ${{ steps.vars.outputs.image }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ inputs.app }}
+          cache-to: type=gha,mode=max,scope=${{ inputs.app }}
+
+  deploy:
+    needs: build
+    # Deploy sirf tab chalega jab:
+    #   1. branch main ho (manual "Run workflow" kisi aur branch pe chale to deploy skip), aur
+    #   2. repo variable DEPLOY_ENABLED = true ho (Settings -> Secrets and variables -> Actions -> Variables).
+    # Server ready hone tak variable mat banao: push pe image banegi, deploy skip hoga.
+    if: github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    env:
+      APP: ${{ inputs.app }}
+      NAMESPACE: ${{ inputs.namespace }}
+      IMAGE: ${{ needs.build.outputs.image }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Configure SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          for name in VPS_HOST VPS_USER VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            if [ -z "${!name}" ]; then echo "::error::GitHub secret $name set nahi hai"; exit 1; fi
+          done
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host vps
+            HostName ${VPS_HOST}
+            User ${VPS_USER}
+            Port ${VPS_PORT:-22}
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            ServerAliveInterval 30
+          EOF
+
+      - name: Copy Helm chart to VPS
+        run: |
+          tar -C "$APP" -czf - helm \
+            | ssh vps "rm -rf deploy/$APP && mkdir -p deploy/$APP && tar -xzf - -C deploy/$APP"
+
+      - name: Helm upgrade
+        run: ssh vps bash -s -- "$APP" "$NAMESPACE" "$IMAGE" "$GITHUB_SHA" < infra/scripts/helm-deploy.sh

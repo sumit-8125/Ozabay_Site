@@ -1,0 +1,12 @@
+{{ include "app.fullname" . }} deployed: {{ .Values.image.repository }}:{{ .Values.image.tag }}
+
+Status:   kubectl -n {{ .Release.Namespace }} get pods,svc,httproute -l app.kubernetes.io/instance={{ .Release.Name }}
+Logs:     kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "app.fullname" . }} -f
+Rollback: helm -n {{ .Release.Namespace }} rollback {{ .Release.Name }}
+{{- if .Values.httpRoute.enabled }}
+
+Routes ({{ join ", " .Values.httpRoute.hostnames }}):
+{{- range .Values.httpRoute.rules }}
+  {{ .path }}
+{{- end }}
+{{- end }}

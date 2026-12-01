@@ -1,0 +1,39 @@
+# main-gateway — cluster ka darwaza (port 80/443). Ye chart pipeline se NAHI chalta;
+# server pe `sudo ./infra/setup.sh` isse install/update karta hai.
+
+gatewayClass:
+  create: true
+  name: eg
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+
+gateway:
+  name: main-gateway
+  # Kaun se namespaces is Gateway pe apne HTTPRoute laga sakte hain: All | Same
+  # (All rakha hai taaki aage doosri apps bhi isi VPS pe aa sakein)
+  allowedRoutesFrom: All
+
+# ---- TLS (DEPLOY.md Phase 3.4) -------------------------------------------------
+# Pehle tls.enabled: false rakh ke HTTP pe test karo. Phir:
+#   1. DNS (A record) VPS ke public IP pe karo
+#   2. certManager.createIssuers: true + email bharo, tls.enabled: true
+#   3. Certificate Ready ho jaye to apps ka sectionName "https" aur redirectToHttps: true
+tls:
+  enabled: false
+  # true = cert-manager Let's Encrypt se certificate banayega.
+  # false = secret khud banao: kubectl -n gateway create secret tls ozabay-tls --cert=... --key=...
+  useCertManager: true
+  secretName: ozabay-tls
+  dnsNames:
+    - ozabay.com
+    - www.ozabay.com
+  # letsencrypt-staging se pehle test kar sakte ho (browser warning dega, rate limit nahi lagega)
+  issuer: letsencrypt-prod
+
+certManager:
+  # ClusterIssuers (letsencrypt-staging + letsencrypt-prod) banane hain? cert-manager install hona chahiye.
+  createIssuers: false
+  # Let's Encrypt expiry notices is email pe aayenge
+  email: ""
+
+# HTTP -> HTTPS 301 redirect (tls.dnsNames ke liye). Certificate Ready hone ke baad hi on karo.
+redirectToHttps: false

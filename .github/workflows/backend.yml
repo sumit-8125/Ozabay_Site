@@ -1,0 +1,28 @@
+name: backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ozabay-backend/**"
+      - ".github/workflows/backend.yml"
+      - ".github/workflows/_build-deploy.yml"
+      - "infra/scripts/helm-deploy.sh"
+  workflow_dispatch:
+
+# Ek waqt pe ek hi backend deploy; naya push queue mein wait karega
+concurrency:
+  group: deploy-ozabay-backend
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  backend:
+    uses: ./.github/workflows/_build-deploy.yml
+    with:
+      app: ozabay-backend
+      image-suffix: backend
+    secrets: inherit

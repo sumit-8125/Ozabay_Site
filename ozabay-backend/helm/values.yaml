@@ -1,0 +1,89 @@
+# OzaBay backend — Helm values
+# CI pipeline image.repository aur image.tag khud set karti hai (--set). Baaki yahan badlo.
+
+image:
+  repository: ghcr.io/sumit-8125/ozabay_site-backend
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# GHCR package private ho to pull secret ka naam do, jaise: [{ name: ghcr-pull }]
+imagePullSecrets: []
+
+replicaCount: 1
+containerPort: 3000
+
+# MONGO_URI, JWT_SECRET, GOOGLE_*, RAZORPAY_* wagairah repo mein nahi rakhne.
+# Server pe ek baar banao (DEPLOY.md Phase 2.7):
+#   kubectl -n ozabay create secret generic ozabay-backend-env --from-env-file=.env
+existingSecret: ozabay-backend-env
+
+# Non-secret env. Khaali value skip ho jaati hai.
+env:
+  NODE_ENV: production
+  # Extra CORS origins, comma separated (ozabay.com aur www.ozabay.com code mein pehle se allowed hain)
+  FRONTEND_URL: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 192Mi
+  limits:
+    memory: 512Mi
+
+# App MongoDB connect hone ke baad hi port kholta hai, isliye startup probe ko time diya hai (30 x 5s).
+probes:
+  path: /
+  startup:
+    periodSeconds: 5
+    failureThreshold: 30
+  readiness:
+    periodSeconds: 10
+  liveness:
+    periodSeconds: 20
+    failureThreshold: 3
+
+service:
+  port: 80
+
+# Gateway API route. Envoy Gateway ka "main-gateway" (namespace: gateway) infra/main-gateway chart banata hai.
+httpRoute:
+  enabled: true
+  hostnames:
+    - ozabay.com
+    - www.ozabay.com
+  parentRefs:
+    - name: main-gateway
+      namespace: gateway
+      # TLS chalu hone ke baad "https" karo (DEPLOY.md Phase 3.4)
+      sectionName: http
+  # Har path apna timeout rakh sakta hai. Envoy ka default 15s hai, jo lambe video stream kaat deta hai.
+  # "0s" = request timeout band.
+  rules:
+    - path: /api/products/media
+      timeout: 0s
+    - path: /api
+      timeout: 60s
+    - path: /uploads
+      timeout: 60s
+
+podAnnotations: {}
+
+# Namespace "restricted" Pod Security pe chalta hai, isliye ye settings zaroori hain.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+fullnameOverride: ""

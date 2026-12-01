@@ -1,0 +1,45 @@
+{{- if .Values.certManager.createIssuers }}
+{{- $email := required "certManager.email bharo (Let's Encrypt notices ke liye)" .Values.certManager.email }}
+{{- $issuers := dict "letsencrypt-staging" "https://acme-staging-v02.api.letsencrypt.org/directory" "letsencrypt-prod" "https://acme-v02.api.letsencrypt.org/directory" }}
+{{- range $name, $server := $issuers }}
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ $name }}
+spec:
+  acme:
+    server: {{ $server }}
+    email: {{ $email | quote }}
+    privateKeySecretRef:
+      name: {{ $name }}-account-key
+    solvers:
+      # HTTP-01 challenge plain HTTP listener se hota hai
+      - http01:
+          gatewayHTTPRoute:
+            parentRefs:
+              - group: gateway.networking.k8s.io
+                kind: Gateway
+                name: {{ $.Values.gateway.name }}
+                namespace: {{ $.Release.Namespace }}
+                sectionName: http
+---
+{{- end }}
+{{- end }}
+{{- if and .Values.tls.enabled .Values.tls.useCertManager }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Values.tls.secretName }}
+spec:
+  secretName: {{ .Values.tls.secretName }}
+  dnsNames:
+    {{- toYaml .Values.tls.dnsNames | nindent 4 }}
+  issuerRef:
+    group: cert-manager.io
+    kind: ClusterIssuer
+    name: {{ .Values.tls.issuer }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+{{- end }}

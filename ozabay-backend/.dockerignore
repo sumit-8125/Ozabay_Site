@@ -1,0 +1,17 @@
+node_modules
+npm-debug.log*
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+.editorconfig
+coverage
+test
+**/*.test.js
+uploads
+helm
+Dockerfile
+.dockerignore
+vercel.json
+*.md

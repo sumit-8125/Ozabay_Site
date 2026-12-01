@@ -1,0 +1,10 @@
+# k3s config — k3s INSTALL karne se PEHLE server pe yahan copy karo:
+#   sudo mkdir -p /etc/rancher/k3s && sudo cp infra/k3s/config.yaml /etc/rancher/k3s/config.yaml
+#
+# Traefik band: Gateway API ka kaam Envoy Gateway karega. Traefik chalu rahega to
+# port 80/443 aur Gateway API CRDs dono pe takkar hogi.
+disable:
+  - traefik
+
+# Kubernetes Secrets (MONGO_URI, JWT_SECRET...) disk pe encrypted rahenge
+secrets-encryption: true

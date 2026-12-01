@@ -51,6 +51,7 @@ httpRoute:
   hostnames:
     - ozabay.com
     - www.ozabay.com
+    - api.ozabay.com
   parentRefs:
     - name: main-gateway
       namespace: gateway

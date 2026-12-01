@@ -26,6 +26,7 @@ tls:
   dnsNames:
     - ozabay.com
     - www.ozabay.com
+    - api.ozabay.com
   # letsencrypt-staging se pehle test kar sakte ho (browser warning dega, rate limit nahi lagega)
   issuer: letsencrypt-prod
 

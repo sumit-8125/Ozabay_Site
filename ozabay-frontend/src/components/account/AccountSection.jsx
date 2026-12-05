@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { money } from "../../utils/formatCurrency.js";
+import { canRequestItemRefund, getRefundRequestWindow, nextRefundExpiry } from "../../utils/refundEligibility.js";
+import { formatOrderSummary } from "../../utils/customerOrder.js";
+import ProductShare from "../product/ProductShare.jsx";
 import OrderLoadNotice from "./OrderLoadNotice.jsx";
 import {
   customerOrderFilters,
@@ -55,6 +58,18 @@ const trackingStageDesc = {
 const customerOrderStatus = (status) =>
   status === "Received" ? "In progress" : status;
 
+function downloadOrderSummary(order) {
+  const file = new Blob([formatOrderSummary(order)], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `OzaBay-order-${order.id}.txt`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 const emptyLocation = (name = "") => ({
   building: "",
   area: "",
@@ -79,6 +94,7 @@ const locationToForm = (savedLocation, name = "") => ({
 
 export default function AccountSection({
   account,
+  initialTab = "Profile",
   favorites = [],
   bag = [],
   bagTotal = 0,
@@ -92,8 +108,12 @@ export default function AccountSection({
   onSaveLocation,
   onRemoveFavorite,
   onRemoveBag,
+  canSaveForLater,
+  onSaveForLater,
   onUpdateQuantity,
   onAddToBag,
+  onReorder,
+  onStartShopping,
   onBuyNow,
   onOpenVendorPanel,
   onLogout,
@@ -112,7 +132,7 @@ export default function AccountSection({
 }) {
   // Vendors do not shop — favorites, bag and delivery are hidden from their panel.
   const tabs = isVendor ? vendorTabs : customerTabs;
-  const [activeTab, setActiveTab] = useState("Profile");
+  const [activeTab, setActiveTab] = useState(() => tabs.includes(initialTab) ? initialTab : "Profile");
   const [profile, setProfile] = useState({
     name: account.name || "",
     email: account.email || "",
@@ -141,6 +161,7 @@ export default function AccountSection({
   const [confirmCancelOrderId, setConfirmCancelOrderId] = useState("");
   const [returningItemId, setReturningItemId] = useState("");
   const [reviewingRefundItemId, setReviewingRefundItemId] = useState("");
+  const [refundReviewError, setRefundReviewError] = useState({});
   const [returnFormKey, setReturnFormKey] = useState(""); // "orderId:productId"
   const [returnReason, setReturnReason] = useState("");
   const [returnCustomText, setReturnCustomText] = useState("");
@@ -164,10 +185,13 @@ export default function AccountSection({
   const tabsRef = useRef(null);
   const tabRefs = useRef([]);
   const [indicator, setIndicator] = useState({ translateX: 0, width: 0 });
+  const filteringOrders = Boolean(orderSearch.trim()) || orderFilter !== "All orders";
   const visibleOrders = sortCustomerOrders(
-    filterCustomerOrders(orders, orderSearch, orderFilter),
+    filteringOrders ? filterCustomerOrders(orders, orderSearch, orderFilter) : orders,
     orderSort,
   );
+  const [, refreshRefundWindow] = useState(0);
+  const nextExpiry = activeTab === "Orders" ? nextRefundExpiry(orders) : Infinity;
   const passwordScoreValue = passwordScore(passwordForm.newPassword);
   const dirty =
     profile.name !== (account.name || "") ||
@@ -230,10 +254,12 @@ export default function AccountSection({
     setCancelOrderError("");
     setCancelOrderNotice("");
     try {
-      const result = await onRequestRefundAdminReview(order.id, item.productId);
-      setCancelOrderNotice(result?.message || "Your refund request has been sent to OzaBay admin for review.");
+      await onRequestRefundAdminReview(order.id, item.productId);
     } catch (requestError) {
-      setCancelOrderError(requestError.message || "Unable to request admin review.");
+      setRefundReviewError((current) => ({
+        ...current,
+        [itemKey]: requestError.message || "Unable to flag this request for admin review.",
+      }));
     } finally {
       setReviewingRefundItemId("");
     }
@@ -257,6 +283,10 @@ export default function AccountSection({
 
   const submitReturn = async (order, item) => {
     const itemKey = `${order.id}:${item.productId}`;
+    if (!canRequestItemRefund(item)) {
+      setReturnFormKey("");
+      return;
+    }
     const finalReason =
       returnReason === "Something else"
         ? returnCustomText.trim()
@@ -310,6 +340,15 @@ export default function AccountSection({
       setReturningItemId("");
     }
   };
+
+  useEffect(() => {
+    if (!Number.isFinite(nextExpiry)) return undefined;
+    const timer = window.setTimeout(
+      () => refreshRefundWindow((tick) => tick + 1),
+      Math.max(0, nextExpiry - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [nextExpiry]);
 
   useEffect(() => {
     if (!confirmLogout) return undefined;
@@ -1255,6 +1294,7 @@ export default function AccountSection({
                       <small>{product.regional ? "Regional craft edit" : money(product.priceValue)}</small>
                     </div>
                     <div className="account-section__item-actions">
+                      <ProductShare product={product} />
                       <button type="button" onClick={() => onAddToBag(product)}>
                         {product.regional ? "Browse maker listings" : "Add to bag"}
                       </button>
@@ -1343,9 +1383,14 @@ export default function AccountSection({
                             +
                           </button>
                         </div>
+                        {canSaveForLater?.(product) && (
+                          <button type="button" onClick={() => onSaveForLater?.(product)}>
+                            Save for later
+                          </button>
+                        )}
                         <button
                           type="button"
-                          aria-label={`Remove ${product.name} from bag`}
+                          aria-label={`Remove ${product.name} from bag`
                           onClick={() => onRemoveBag(product.id)}
                         >
                           Remove
@@ -2022,7 +2067,7 @@ export default function AccountSection({
                 <button
                   type="button"
                   className="hero-action account-section__saved-card-button"
-                  onClick={() => onBuyNow?.()}
+                  onClick={() => onStartShopping?.()}
                 >
                   Start shopping ↗
                 </button>
@@ -2073,11 +2118,9 @@ export default function AccountSection({
                             : 0;
                           const returnDeadline =
                             deliveredAt + 7 * 24 * 60 * 60 * 1000;
-                          const isReturnEligible =
-                            item.refundsEnabled === true &&
-                            deliveredAt > 0 &&
-                            deliveredAt <= Date.now() &&
-                            Date.now() < returnDeadline;
+                          const refundWindow = getRefundRequestWindow(item);
+                          const isReturnEligible = canRequestItemRefund(item);
+                          const isRefundWindowExpired = refundWindow.expired;
                           const isReturnFormOpen = returnFormKey === itemKey;
                           const isCancellationFormOpen = cancellationFormKey === itemKey;
                           const isReturningThis = returningItemId === itemKey;
@@ -2253,6 +2296,11 @@ export default function AccountSection({
                                             {reviewingRefundItemId === itemKey ? "Sending to admin…" : "Ask OzaBay admin to review"}
                                           </button>
                                         )}
+                                      {refundReviewError[itemKey] && (
+                                        <small className="account-section__return-status account-section__return-status--rejected" role="alert">
+                                          {refundReviewError[itemKey]}
+                                        </small>
+                                      )}
                                       {item.returnRequest?.adminReviewRequestedAt && (
                                         <small className="account-section__return-status">Sent to OzaBay admin for review</small>
                                       )}
@@ -2615,6 +2663,21 @@ export default function AccountSection({
                       <div className="account-section__order-total">
                         <span>Total</span>
                         <strong>{money(order.total)}</strong>
+                      </div>
+                      <div className="account-section__order-actions">
+                        <button type="button" className="account-section__track-order"
+                          onClick={() => downloadOrderSummary(order)}>
+                          Download order summary
+                        </button>
+                        {onReorder && (
+                          <button type="button" className="account-section__track-order"
+                            onClick={() => {
+                              const result = onReorder(order.items);
+                              setCancelOrderNotice(`${result.added} item(s) added to your bag${result.missing ? `; ${result.missing} item(s) are no longer available` : ""}.`);
+                            }}>
+                            Buy again
+                          </button>
+                        )}
                       </div>
                       <div className="account-section__order-customer">
                         <span>{order.customer.name}</span>

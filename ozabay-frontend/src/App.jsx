@@ -460,6 +460,18 @@ export default function App() {
     () => registeredProducts,
     [registeredProducts],
   );
+  const getStateCatalog = (state) => {
+    const vendorListings = catalogProducts.filter(
+      (product) => normalizeSearchText(product.craftState) === normalizeSearchText(state.name),
+    );
+    const regionalEdits = REGIONAL_CRAFT_PRODUCTS.filter((product) => product.state === state.name);
+    return {
+      products: vendorListings.length ? vendorListings : regionalEdits,
+      vendorOnly: vendorListings.length > 0,
+      loading: !registeredProductsLoaded,
+      error: registeredProductsError,
+    };
+  };
   const comparisonListingsById = useMemo(
     () => new Map(catalogProducts.map((product) => [String(product.id), product])),
     [catalogProducts],
@@ -1812,12 +1824,11 @@ export default function App() {
               <Suspense fallback={<div className="catalog-loading">Loading craft edit…</div>}>
                 <StateCraftMarketplace
                   state={state}
-                  products={REGIONAL_CRAFT_PRODUCTS.filter(
-                    (p) => p.state === state.name,
-                  )}
+                  {...getStateCatalog(state)}
                   onBack={backToAtlas}
                   onProduct={(p) => setModal({ type: "product", product: p })}
                   onBrowse={browseRelatedListings}
+                  onAdd={add}
                   onToggleWish={toggleWish}
                   wish={wish}
                 />
@@ -2287,6 +2298,7 @@ export default function App() {
             </section>
 
             <RegionalCrafts
+              getStateCatalog={getStateCatalog}
               onRegion={openRegion}
               onProduct={(p) => setModal({ type: "product", product: p })}
             />

@@ -1368,7 +1368,7 @@ export default function AccountSection({
                         )}
                         <button
                           type="button"
-                          aria-label={`Remove ${product.name} from bag`
+                          aria-label={`Remove ${product.name} from bag`}
                           onClick={() => onRemoveBag(product.id)}
                         >
                           Remove

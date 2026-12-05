@@ -2113,11 +2113,6 @@ export default function AccountSection({
                       <div className="account-section__order-items">
                         {order.items.map((item, index) => {
                           const itemKey = `${order.id}:${item.productId}`;
-                          const deliveredAt = item.deliveredAt
-                            ? new Date(item.deliveredAt).getTime()
-                            : 0;
-                          const returnDeadline =
-                            deliveredAt + 7 * 24 * 60 * 60 * 1000;
                           const refundWindow = getRefundRequestWindow(item);
                           const isReturnEligible = canRequestItemRefund(item);
                           const isRefundWindowExpired = refundWindow.expired;

@@ -286,7 +286,7 @@ export default function AccountSection({
       );
       const successMessage =
         result?.message ||
-        "Return request submitted! The maker will review your request.";
+        "Refund request submitted! The maker will review your request.";
 
       // Display beautiful feedback message directly in UI (no alerts / popups)
       setReturnFeedback((prev) => ({
@@ -2185,7 +2185,7 @@ export default function AccountSection({
                                       <small
                                         className={`account-section__return-status account-section__return-status--${item.returnRequest.status}`}
                                       >
-                                        Return {item.returnRequest.status}
+                                        Refund {item.returnRequest.status}
                                       </small>
                                     )}
                                 </span>
@@ -2227,11 +2227,11 @@ export default function AccountSection({
                                       {isReturningThis
                                         ? "Requesting…"
                                         : isReturnFormOpen
-                                          ? "✕ Close return"
+                                          ? "✕ Close refund"
                                           : item.returnRequest?.status ===
                                               "rejected"
-                                            ? "↩ Request return again"
-                                            : "↩ Request return"}
+                                            ? "↩ Request refund again"
+                                            : "↩ Request refund"}
                                     </button>
                                   )}
                                 {item.fulfillmentStatus === "Delivered" &&
@@ -2269,7 +2269,7 @@ export default function AccountSection({
                                     new Date(item.deliveredAt).getTime() +
                                       7 * 24 * 60 * 60 * 1000 && (
                                     <small className="account-section__return-expired">
-                                      7-day return window ended
+                                      7-day refund window ended
                                     </small>
                                   )}
                               </div>
@@ -2345,8 +2345,8 @@ export default function AccountSection({
                                     <strong>
                                       {returnFeedback[itemKey].type ===
                                       "success"
-                                        ? "Return request submitted"
-                                        : "Unable to process return"}
+                                        ? "Refund request submitted"
+                                        : "Unable to process refund"}
                                     </strong>
                                     <p>{returnFeedback[itemKey].message}</p>
                                     {returnFeedback[itemKey].reason && (
@@ -2390,11 +2390,11 @@ export default function AccountSection({
                                         <strong>
                                           {item.returnRequest.status ===
                                           "approved"
-                                            ? "Return approved by maker"
+                                            ? "Refund request approved by maker"
                                             : item.returnRequest.status ===
                                                 "rejected"
-                                              ? "Return request declined"
-                                              : "Return request under review"}
+                                              ? "Refund request declined"
+                                              : "Refund request under review"}
                                         </strong>
                                         <span
                                           className={`account-section__return-status-pill is-${item.returnRequest.status}`}
@@ -2440,13 +2440,13 @@ export default function AccountSection({
                                     </div>
                                     <div>
                                       <p className="eyebrow">
-                                        Artisan return guarantee
+                                        Seven-day refund policy
                                       </p>
                                       <h4>
-                                        Return <em>{item.name}</em>
+                                        Refund request for <em>{item.name}</em>
                                       </h4>
                                       <p>
-                                        Please select the reason for returning
+                                        Please select the reason for requesting a refund
                                         this piece. The maker will review your
                                         request within 2 business days.
                                       </p>

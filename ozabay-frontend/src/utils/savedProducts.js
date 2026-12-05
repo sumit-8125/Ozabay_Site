@@ -57,13 +57,15 @@ const syncSavedProductsToServer = (request, owner, cart, favorites) => {
   const previous = pendingSaves.get(owner) || Promise.resolve();
   const save = previous.then(async () => {
     if (readAccount()?.id !== owner) return;
-    await Promise.all(Object.entries({ cart, favorites }).map(async ([type, products]) => {
+    const writes = await Promise.allSettled(Object.entries({ cart, favorites }).map(async ([type, products]) => {
       await request("/me/products", {
         method: "POST",
         body: JSON.stringify({ type, products: products.map(serializeProductForSync) }),
       });
       rememberServerList(type, owner, products);
     }));
+    const failed = writes.find((write) => write.status === "rejected");
+    if (failed) throw failed.reason;
   }).catch((error) => console.warn("Failed to sync saved products:", error.message));
   pendingSaves.set(owner, save);
   save.finally(() => {
@@ -102,14 +104,18 @@ function rememberServerList(type, owner, products) {
 
 // Apply only this browser's unsynced edits over the latest server list.
 // This also imports legacy and guest items the first time an account syncs.
-function reconcileSavedProducts(local, remote, baseline) {
+function reconcileSavedProducts(local, remote, baseline, initialLocal = local) {
   const result = new Map(remote.map((item) => [itemId(item), item]));
   const localIds = new Set(local.map(itemId));
-  for (const key of baseline.keys()) {
+  // Edits made while the GET was in flight also apply to first-time and guest items.
+  const initialQuantities = new Map(initialLocal.map((item) => [itemId(item), itemQuantity(item)]));
+  for (const key of new Set([...baseline.keys(), ...initialQuantities.keys()])) {
     if (!localIds.has(key)) result.delete(key);
   }
   for (const item of local) {
-    if (baseline.get(itemId(item)) !== itemQuantity(item)) result.set(itemId(item), item);
+    const id = itemId(item);
+    const qty = itemQuantity(item);
+    if (baseline.get(id) !== qty || initialQuantities.get(id) !== qty) result.set(id, item);
   }
   return [...result.values()];
 }

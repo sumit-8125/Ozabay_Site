@@ -16,8 +16,27 @@ import cookieParser from "cookie-parser";
 import { getVendorProductUploadDirectory } from "./middleware/vendor-product-upload.js";
 
 import { createStudioBrief, receiveStudioBrief } from "./controllers/studio-brief.controller.js";
+import connectDB from "./config/database.js";
+import Order from "./models/order.model.js";
 
 const app = express();
+let databaseInitialization;
+
+const initializeDatabase = async () => {
+  if (!databaseInitialization) {
+    databaseInitialization = (async () => {
+      await connectDB();
+      await Order.init();
+    })();
+  }
+
+  try {
+    await databaseInitialization;
+  } catch (error) {
+    databaseInitialization = undefined;
+    throw error;
+  }
+};
 const frontendOrigins = [
   "https://ozabay.com",
   "https://www.ozabay.com",
@@ -39,6 +58,18 @@ app.use(cors({
   },
   credentials: true,
 }));
+if (process.env.VERCEL === "1") {
+  app.use(async (req, res, next) => {
+    try {
+      await initializeDatabase();
+      next();
+    } catch (error) {
+      console.error("Database initialization failed:", error.message);
+      res.status(503).json({ message: "Database temporarily unavailable" });
+    }
+  });
+}
+
 app.post(
   "/api/orders/razorpay/webhook",
   express.raw({ type: "application/json" }),

@@ -36,3 +36,48 @@ test("cart hydration honors purchases, removals and quantity changes from anothe
   assert.deepEqual(reconcileSavedProducts(local, remote, baseline), [{ id: "updated", qty: 2 }, { id: "guest", qty: 1 }]);
   assert.deepEqual(reconcileSavedProducts(["save"], ["remote"], new Map()), ["remote", "save"]);
 });
+
+
+
+test("moving an item to favorites while loading an account keeps it out of the bag", async () => {
+  const { reconcileSavedProducts } = await import("../src/utils/savedProducts.js");
+  const bowl = { id: "bowl", qty: 2 };
+  const lamp = { id: "lamp", qty: 1 };
+  const baseline = new Map();
+  assert.deepEqual(reconcileSavedProducts([], [bowl, lamp], baseline, [bowl]), [lamp]);
+  assert.deepEqual(reconcileSavedProducts(["bowl"], ["bowl"], baseline, []), ["bowl"]);
+});
+
+test("a failed cart write cannot let an older wishlist overwrite a newer one", async (t) => {
+  const { syncSavedProductsToServer } = await import("../src/utils/savedProducts.js");
+  const storage = new Map([["ozabay-account", JSON.stringify({ id: "customer" })]]);
+  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value) },
+  });
+  t.after(() => {
+    if (previousStorage) Object.defineProperty(globalThis, "localStorage", previousStorage);
+    else delete globalThis.localStorage;
+  });
+  t.mock.method(console, "warn", () => {});
+  let finishSlowWrite;
+  const slowWrite = new Promise((resolve) => { finishSlowWrite = resolve; });
+  let serverFavorites = [];
+  const saveFirst = async (path, { body }) => {
+    const { type, products } = JSON.parse(body);
+    if (type === "cart") throw new Error("Connection interrupted");
+    await slowWrite;
+    serverFavorites = products;
+  };
+  const saveNext = async (path, { body }) => {
+    const { type, products } = JSON.parse(body);
+    if (type === "favorites") serverFavorites = products;
+  };
+  const first = syncSavedProductsToServer(saveFirst, "customer", [], ["bowl"]);
+  const next = syncSavedProductsToServer(saveNext, "customer", [], ["lamp"]);
+  await new Promise((resolve) => setImmediate(resolve));
+  finishSlowWrite();
+  await Promise.all([first, next]);
+  assert.deepEqual(serverFavorites, ["lamp"]);
+});

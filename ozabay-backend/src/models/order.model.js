@@ -23,6 +23,22 @@ const orderItemSchema = new mongoose.Schema(
       default: "Received",
     },
     deliveredAt: { type: Date, default: null },
+    refundsEnabled: { type: Boolean, default: false },
+    tracking: {
+      carrier: { type: String, default: "", maxlength: 80 },
+      trackingNumber: { type: String, default: "", maxlength: 80 },
+      trackingUrl: { type: String, default: "", maxlength: 500 },
+      updatedAt: { type: Date, default: null },
+    },
+    statusHistory: {
+      type: [
+        new mongoose.Schema(
+          { status: { type: String, required: true }, at: { type: Date, default: Date.now } },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
     cashOnDelivery: {
       status: {
         type: String,
@@ -65,6 +81,8 @@ const orderItemSchema = new mongoose.Schema(
         ref: "User",
         default: null,
       },
+      adminReviewRequestedAt: { type: Date, default: null },
+      adminReviewReviewedAt: { type: Date, default: null },
     },
   },
   { _id: false },

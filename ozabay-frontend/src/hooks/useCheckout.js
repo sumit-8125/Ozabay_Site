@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { checkoutAttempt, checkoutFor, readAccount } from "../utils/customerSession.js";
+import { toCustomerOrder } from "../utils/customerOrder.js";
 
 const loadRazorpay = () =>
   new Promise((resolve, reject) => {
@@ -56,29 +57,7 @@ export default function useCheckout({ account, cart, couponCode = "", requestAut
   const completeOrder = (savedOrder) => {
     if (readAccount()?.id !== account.id) return;
     sessionStorage.removeItem(`ozabay-checkout-${account.id}`);
-    const order = {
-      id: savedOrder._id,
-      createdAt: savedOrder.createdAt,
-      updatedAt: savedOrder.updatedAt,
-      items: savedOrder.items.map((item) => ({
-        name: item.name,
-        productId: item.productId,
-        qty: item.quantity,
-        priceValue: item.unitPrice,
-        fulfillmentStatus: item.fulfillmentStatus,
-        deliveredAt: item.deliveredAt,
-        cashOnDelivery: item.cashOnDelivery,
-        cancellationRequest: item.cancellationRequest,
-        returnRequest: item.returnRequest,
-      })),
-      total: savedOrder.total,
-      customer: savedOrder.customer,
-      status: savedOrder.orderStatus,
-      paymentMethod: savedOrder.paymentMethod,
-      paymentStatus: savedOrder.paymentStatus,
-      paymentDetails: savedOrder.paymentDetails,
-      cancelledAt: savedOrder.cancelledAt,
-    };
+    const order = toCustomerOrder(savedOrder);
     setPlacedOrder(order);
     setCheckoutBusy(false);
     setCheckoutError("");

@@ -1,5 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { money } from "../../utils/formatCurrency.js";
+import { canRequestItemRefund, getRefundRequestWindow, nextRefundExpiry } from "../../utils/refundEligibility.js";
+import { formatOrderSummary } from "../../utils/customerOrder.js";
+import { getOrderItemTrackingStatus, getOrderTrackingStageIndex, ORDER_TRACKING_STAGES } from "../../utils/orderTracking.js";
+import ProductShare from "../product/ProductShare.jsx";
+import OrderLoadNotice from "./OrderLoadNotice.jsx";
+import {
+  customerOrderFilters,
+  customerOrderSorts,
+  filterCustomerOrders,
+  sortCustomerOrders,
+} from "../../utils/customerOrderFilters.js";
 import "./AccountSection.css";
 
 function passwordScore(value) {
@@ -22,31 +33,20 @@ const customerTabs = [
   "Support",
 ];
 const vendorTabs = ["Profile", "My Products", "Support"];
-const orderTrackingStages = [
-  "In progress",
-  "Crafting",
-  "Shipped",
-  "Out for delivery",
-  "Delivered",
-];
-
-const trackingStageIcons = {
-  "In progress": "📋",
-  Crafting: "🪄",
-  Shipped: "📦",
-  "Out for delivery": "🚚",
-  Delivered: "✅",
-};
-
-const trackingStageDesc = {
-  "In progress": "Order confirmed & payment verified",
-  Crafting: "Artisan is handcrafting your piece",
-  Shipped: "Handed over to courier",
-  "Out for delivery": "On its way to your door",
-  Delivered: "Delivered — enjoy your craft!",
-};
 const customerOrderStatus = (status) =>
   status === "Received" ? "In progress" : status;
+
+function downloadOrderSummary(order) {
+  const file = new Blob([formatOrderSummary(order)], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `OzaBay-order-${order.id}.txt`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 const emptyLocation = (name = "") => ({
   building: "",
@@ -72,6 +72,7 @@ const locationToForm = (savedLocation, name = "") => ({
 
 export default function AccountSection({
   account,
+  initialTab = "Profile",
   favorites = [],
   bag = [],
   bagTotal = 0,
@@ -85,16 +86,23 @@ export default function AccountSection({
   onSaveLocation,
   onRemoveFavorite,
   onRemoveBag,
+  canSaveForLater,
+  onSaveForLater,
   onUpdateQuantity,
   onAddToBag,
+  onReorder,
+  onStartShopping,
   onBuyNow,
   onOpenVendorPanel,
   onLogout,
   orders = [],
+  ordersLoading = false,
+  ordersError = "",
   onRefreshOrders,
   onCancelOrder,
   onRequestOrderItemCancellation,
   onRequestOrderItemReturn,
+  onRequestRefundAdminReview,
   onListSupportMessages,
   onGetSupportUnreadCount,
   onCreateSupportMessage,
@@ -102,7 +110,7 @@ export default function AccountSection({
 }) {
   // Vendors do not shop — favorites, bag and delivery are hidden from their panel.
   const tabs = isVendor ? vendorTabs : customerTabs;
-  const [activeTab, setActiveTab] = useState("Profile");
+  const [activeTab, setActiveTab] = useState(() => tabs.includes(initialTab) ? initialTab : "Profile");
   const [profile, setProfile] = useState({
     name: account.name || "",
     email: account.email || "",
@@ -130,12 +138,17 @@ export default function AccountSection({
   const [cancellationRequestError, setCancellationRequestError] = useState("");
   const [confirmCancelOrderId, setConfirmCancelOrderId] = useState("");
   const [returningItemId, setReturningItemId] = useState("");
+  const [reviewingRefundItemId, setReviewingRefundItemId] = useState("");
+  const [refundReviewError, setRefundReviewError] = useState({});
   const [returnFormKey, setReturnFormKey] = useState(""); // "orderId:productId"
   const [returnReason, setReturnReason] = useState("");
   const [returnCustomText, setReturnCustomText] = useState("");
   const [returnFeedback, setReturnFeedback] = useState({}); // { [itemKey]: { type: "success" | "error", message: string, reason?: string } }
   const [returnError, setReturnError] = useState({}); // { [itemKey]: string }
   const [trackingOrderId, setTrackingOrderId] = useState("");
+  const [orderSearch, setOrderSearch] = useState("");
+  const [orderFilter, setOrderFilter] = useState("All orders");
+  const [orderSort, setOrderSort] = useState("Newest first");
   const [showPasswords, setShowPasswords] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [supportTickets, setSupportTickets] = useState([]);
@@ -150,6 +163,13 @@ export default function AccountSection({
   const tabsRef = useRef(null);
   const tabRefs = useRef([]);
   const [indicator, setIndicator] = useState({ translateX: 0, width: 0 });
+  const filteringOrders = Boolean(orderSearch.trim()) || orderFilter !== "All orders";
+  const visibleOrders = sortCustomerOrders(
+    filteringOrders ? filterCustomerOrders(orders, orderSearch, orderFilter) : orders,
+    orderSort,
+  );
+  const [, refreshRefundWindow] = useState(0);
+  const nextExpiry = activeTab === "Orders" ? nextRefundExpiry(orders) : Infinity;
   const passwordScoreValue = passwordScore(passwordForm.newPassword);
   const dirty =
     profile.name !== (account.name || "") ||
@@ -206,6 +226,23 @@ export default function AccountSection({
     }
   };
 
+  const requestRefundAdminReview = async (order, item) => {
+    const itemKey = `${order.id}:${item.productId}`;
+    setReviewingRefundItemId(itemKey);
+    setCancelOrderError("");
+    setCancelOrderNotice("");
+    try {
+      await onRequestRefundAdminReview(order.id, item.productId);
+    } catch (requestError) {
+      setRefundReviewError((current) => ({
+        ...current,
+        [itemKey]: requestError.message || "Unable to flag this request for admin review.",
+      }));
+    } finally {
+      setReviewingRefundItemId("");
+    }
+  };
+
   const openReturnForm = (order, item) => {
     const key = `${order.id}:${item.productId}`;
     setReturnFormKey((current) => (current === key ? "" : key));
@@ -224,6 +261,10 @@ export default function AccountSection({
 
   const submitReturn = async (order, item) => {
     const itemKey = `${order.id}:${item.productId}`;
+    if (!canRequestItemRefund(item)) {
+      setReturnFormKey("");
+      return;
+    }
     const finalReason =
       returnReason === "Something else"
         ? returnCustomText.trim()
@@ -253,7 +294,7 @@ export default function AccountSection({
       );
       const successMessage =
         result?.message ||
-        "Return request submitted! The maker will review your request.";
+        "Refund request submitted! The maker will review your request.";
 
       // Display beautiful feedback message directly in UI (no alerts / popups)
       setReturnFeedback((prev) => ({
@@ -277,6 +318,15 @@ export default function AccountSection({
       setReturningItemId("");
     }
   };
+
+  useEffect(() => {
+    if (!Number.isFinite(nextExpiry)) return undefined;
+    const timer = window.setTimeout(
+      () => refreshRefundWindow((tick) => tick + 1),
+      Math.max(0, nextExpiry - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [nextExpiry]);
 
   useEffect(() => {
     if (!confirmLogout) return undefined;
@@ -1222,6 +1272,7 @@ export default function AccountSection({
                       <small>{product.regional ? "Regional craft edit" : money(product.priceValue)}</small>
                     </div>
                     <div className="account-section__item-actions">
+                      <ProductShare product={product} />
                       <button type="button" onClick={() => onAddToBag(product)}>
                         {product.regional ? "Browse maker listings" : "Add to bag"}
                       </button>
@@ -1310,6 +1361,11 @@ export default function AccountSection({
                             +
                           </button>
                         </div>
+                        {canSaveForLater?.(product) && (
+                          <button type="button" onClick={() => onSaveForLater?.(product)}>
+                            Save for later
+                          </button>
+                        )}
                         <button
                           type="button"
                           aria-label={`Remove ${product.name} from bag`}
@@ -1954,10 +2010,31 @@ export default function AccountSection({
                 </h3>
               </div>
               <span>
+                {filteringOrders ? `${visibleOrders.length} of ` : ""}
                 {orders.length} {orders.length === 1 ? "order" : "orders"}
               </span>
             </div>
-            {orders.length === 0 ? (
+            <div className="account-section__order-filters">
+              <input
+                type="search"
+                value={orderSearch}
+                onChange={(event) => setOrderSearch(event.target.value)}
+                aria-label="Search orders"
+                placeholder="Search order, product or tracking number"
+              />
+              <select value={orderFilter} onChange={(event) => setOrderFilter(event.target.value)} aria-label="Filter orders">
+                {customerOrderFilters.map((filter) => <option key={filter} value={filter}>{filter}</option>)}
+              </select>
+              <select value={orderSort} onChange={(event) => setOrderSort(event.target.value)} aria-label="Sort orders">
+                {customerOrderSorts.map((sort) => <option key={sort} value={sort}>{sort}</option>)}
+              </select>
+            </div>
+            <OrderLoadNotice
+              state={ordersLoading ? "loading" : ordersError ? "error" : "ready"}
+              hasOrders={orders.length > 0}
+              onRetry={onRefreshOrders}
+            />
+            {orders.length === 0 && (ordersLoading || ordersError) ? null : orders.length === 0 ? (
               <div className="account-section__empty">
                 <span
                   className="account-section__empty-icon"
@@ -1969,7 +2046,7 @@ export default function AccountSection({
                 <button
                   type="button"
                   className="hero-action account-section__saved-card-button"
-                  onClick={() => onBuyNow?.()}
+                  onClick={() => onStartShopping?.()}
                 >
                   Start shopping ↗
                 </button>
@@ -1989,7 +2066,7 @@ export default function AccountSection({
                     {cancelOrderNotice}
                   </p>
                 )}
-                {orders.map((order) => {
+                {visibleOrders.map((order) => {
                   const displayStatus = customerOrderStatus(order.status);
                   return (
                     <article
@@ -2015,15 +2092,9 @@ export default function AccountSection({
                       <div className="account-section__order-items">
                         {order.items.map((item, index) => {
                           const itemKey = `${order.id}:${item.productId}`;
-                          const deliveredAt = item.deliveredAt
-                            ? new Date(item.deliveredAt).getTime()
-                            : 0;
-                          const returnDeadline =
-                            deliveredAt + 7 * 24 * 60 * 60 * 1000;
-                          const isReturnEligible =
-                            deliveredAt > 0 &&
-                            deliveredAt <= Date.now() &&
-                            Date.now() < returnDeadline;
+                          const refundWindow = getRefundRequestWindow(item);
+                          const isReturnEligible = canRequestItemRefund(item);
+                          const isRefundWindowExpired = refundWindow.expired;
                           const isReturnFormOpen = returnFormKey === itemKey;
                           const isCancellationFormOpen = cancellationFormKey === itemKey;
                           const isReturningThis = returningItemId === itemKey;
@@ -2079,11 +2150,31 @@ export default function AccountSection({
                                 <span>
                                   {item.name}
                                   {item.fulfillmentStatus && (
+                                    <>
                                     <small className="account-section__order-item-status">
                                       {customerOrderStatus(
                                         item.fulfillmentStatus,
                                       )}
                                     </small>
+                                    {item.tracking?.trackingNumber && (
+                                      <small className="account-section__tracking">
+                                        {item.tracking.carrier || "Shipment"} · {item.tracking.trackingNumber}
+                                        {item.tracking.trackingUrl && (
+                                          <> · <a href={item.tracking.trackingUrl} target="_blank" rel="noopener noreferrer">Track shipment</a></>
+                                        )}
+                                      </small>
+                                    )}
+                                    {item.statusHistory?.length > 0 && (
+                                      <ol className="account-section__status-history" aria-label="Order status history">
+                                        {[...item.statusHistory].reverse().map((entry, historyIndex) => (
+                                          <li key={`${entry.status}-${entry.at || historyIndex}`}>
+                                            {entry.status}
+                                            {entry.at && <time dateTime={new Date(entry.at).toISOString()}> · {new Date(entry.at).toLocaleDateString("en-IN", { dateStyle: "medium" })}</time>}
+                                          </li>
+                                        ))}
+                                      </ol>
+                                    )}
+                                    </>
                                   )}
                                   {item.cancellationRequest?.status
                                     && item.cancellationRequest.status !== "none" && (
@@ -2113,7 +2204,7 @@ export default function AccountSection({
                                       <small
                                         className={`account-section__return-status account-section__return-status--${item.returnRequest.status}`}
                                       >
-                                        Return {item.returnRequest.status}
+                                        Refund {item.returnRequest.status}
                                       </small>
                                     )}
                                 </span>
@@ -2155,31 +2246,50 @@ export default function AccountSection({
                                       {isReturningThis
                                         ? "Requesting…"
                                         : isReturnFormOpen
-                                          ? "✕ Close return"
+                                          ? "✕ Close refund"
                                           : item.returnRequest?.status ===
                                               "rejected"
-                                            ? "↩ Request return again"
-                                            : "↩ Request return"}
+                                            ? "↩ Request refund again"
+                                            : "↩ Request refund"}
                                     </button>
                                   )}
                                 {item.fulfillmentStatus === "Delivered" &&
                                   item.returnRequest?.status === "rejected" &&
                                   !isReturnFormOpen && (
-                                    <small className="account-section__return-status account-section__return-status--rejected">
-                                      Previous return request declined
-                                    </small>
+                                    <>
+                                      <small className="account-section__return-status account-section__return-status--rejected">
+                                        Previous refund request declined
+                                      </small>
+                                      {onRequestRefundAdminReview &&
+                                        !item.returnRequest?.adminReviewRequestedAt &&
+                                        !item.returnRequest?.adminReviewReviewedAt && (
+                                          <button
+                                            type="button"
+                                            className="account-section__return-button"
+                                            disabled={reviewingRefundItemId === itemKey}
+                                            onClick={() => requestRefundAdminReview(order, item)}
+                                          >
+                                            {reviewingRefundItemId === itemKey ? "Sending to admin…" : "Ask OzaBay admin to review"}
+                                          </button>
+                                        )}
+                                      {refundReviewError[itemKey] && (
+                                        <small className="account-section__return-status account-section__return-status--rejected" role="alert">
+                                          {refundReviewError[itemKey]}
+                                        </small>
+                                      )}
+                                      {item.returnRequest?.adminReviewRequestedAt && (
+                                        <small className="account-section__return-status">Sent to OzaBay admin for review</small>
+                                      )}
+                                      {item.returnRequest?.adminReviewReviewedAt && (
+                                        <small className="account-section__return-status">OzaBay admin review completed</small>
+                                      )}
+                                    </>
                                   )}
-                                {item.fulfillmentStatus === "Delivered" &&
-                                  (!item.returnRequest ||
-                                    item.returnRequest.status === "none") &&
-                                  item.deliveredAt &&
-                                  Date.now() >=
-                                    new Date(item.deliveredAt).getTime() +
-                                      7 * 24 * 60 * 60 * 1000 && (
-                                    <small className="account-section__return-expired">
-                                      7-day return window ended
-                                    </small>
-                                  )}
+                                {isRefundWindowExpired && (
+                                  <small className="account-section__return-expired">
+                                    7-day refund request window ended
+                                  </small>
+                                )}
                               </div>
 
                               {isCancellationFormOpen && (
@@ -2253,8 +2363,8 @@ export default function AccountSection({
                                     <strong>
                                       {returnFeedback[itemKey].type ===
                                       "success"
-                                        ? "Return request submitted"
-                                        : "Unable to process return"}
+                                        ? "Refund request submitted"
+                                        : "Unable to process refund"}
                                     </strong>
                                     <p>{returnFeedback[itemKey].message}</p>
                                     {returnFeedback[itemKey].reason && (
@@ -2298,11 +2408,11 @@ export default function AccountSection({
                                         <strong>
                                           {item.returnRequest.status ===
                                           "approved"
-                                            ? "Return approved by maker"
+                                            ? "Refund request approved by maker"
                                             : item.returnRequest.status ===
                                                 "rejected"
-                                              ? "Return request declined"
-                                              : "Return request under review"}
+                                              ? "Refund request declined"
+                                              : "Refund request under review"}
                                         </strong>
                                         <span
                                           className={`account-section__return-status-pill is-${item.returnRequest.status}`}
@@ -2348,13 +2458,13 @@ export default function AccountSection({
                                     </div>
                                     <div>
                                       <p className="eyebrow">
-                                        Artisan return guarantee
+                                        Seven-day refund policy
                                       </p>
                                       <h4>
-                                        Return <em>{item.name}</em>
+                                        Refund request for <em>{item.name}</em>
                                       </h4>
                                       <p>
-                                        Please select the reason for returning
+                                        Please select the reason for requesting a refund
                                         this piece. The maker will review your
                                         request within 2 business days.
                                       </p>
@@ -2506,7 +2616,7 @@ export default function AccountSection({
                                   </div>
 
                                   <div className="account-section__return-panel-footer">
-                                    <span>🔒 7-day return guarantee</span>
+                                    <span>🔒 7-day refund request window</span>
                                     <span>·</span>
                                     <span>Artisan direct resolution</span>
                                     <span>·</span>
@@ -2523,6 +2633,21 @@ export default function AccountSection({
                       <div className="account-section__order-total">
                         <span>Total</span>
                         <strong>{money(order.total)}</strong>
+                      </div>
+                      <div className="account-section__order-actions">
+                        <button type="button" className="account-section__track-order"
+                          onClick={() => downloadOrderSummary(order)}>
+                          Download order summary
+                        </button>
+                        {onReorder && (
+                          <button type="button" className="account-section__track-order"
+                            onClick={() => {
+                              const result = onReorder(order.items);
+                              setCancelOrderNotice(`${result.added} item(s) added to your bag${result.missing ? `; ${result.missing} item(s) are no longer available` : ""}.`);
+                            }}>
+                            Buy again
+                          </button>
+                        )}
                       </div>
                       <div className="account-section__order-customer">
                         <span>{order.customer.name}</span>
@@ -2679,82 +2804,87 @@ export default function AccountSection({
 
                           {/* Per-item journey */}
                           {(order.items || []).map((item, index) => {
-                            const status = customerOrderStatus(
-                              item.fulfillmentStatus ||
-                                (order.status === "Delivered"
-                                  ? "Delivered"
-                                  : order.status),
-                            );
-                            const currentStage =
-                              orderTrackingStages.indexOf(status);
+                            const status = getOrderItemTrackingStatus(order, item);
+                            const currentStage = getOrderTrackingStageIndex(status);
                             return (
                               <div
                                 className="account-section__tracking-item"
                                 key={`${item.name}-${index}`}
                               >
                                 <div className="account-section__tracking-item-head">
-                                  <strong>{item.name}</strong>
-                                  {orderTrackingStages.includes(status) && (
-                                    <span
-                                      className={`account-section__tracking-badge ${currentStage === orderTrackingStages.length - 1 ? "is-done" : "is-live"}`}
-                                    >
-                                      {trackingStageIcons[status]} {status}
-                                    </span>
-                                  )}
+                                  <div className="account-section__tracking-item-title">
+                                    <strong>{item.name}</strong>
+                                    <small>Quantity: {item.qty}</small>
+                                  </div>
+                                  <span
+                                    className={`account-section__tracking-badge ${currentStage === ORDER_TRACKING_STAGES.length - 1 ? "is-done" : currentStage >= 0 ? "is-live" : "is-special"}`}
+                                  >
+                                    {customerOrderStatus(status)}
+                                  </span>
                                 </div>
 
-                                {orderTrackingStages.includes(status) ? (
-                                  <div className="account-section__tracking-timeline">
-                                    {orderTrackingStages.map(
-                                      (stage, stageIndex) => {
-                                        const done = stageIndex <= currentStage;
-                                        const active =
-                                          stageIndex === currentStage;
-                                        return (
-                                          <div
-                                            key={stage}
-                                            className={`account-section__tracking-node ${done ? "is-done" : ""} ${active ? "is-active" : ""}`}
-                                          >
-                                            <div className="account-section__tracking-node-rail">
-                                              <div className="account-section__tracking-node-dot">
-                                                {done ? (
-                                                  active ? (
-                                                    <span className="dot-pulse" />
-                                                  ) : (
-                                                    "✓"
-                                                  )
-                                                ) : (
-                                                  ""
-                                                )}
-                                              </div>
-                                              {stageIndex <
-                                                orderTrackingStages.length -
-                                                  1 && (
-                                                <div
-                                                  className={`account-section__tracking-node-line ${stageIndex < currentStage ? "is-done" : ""}`}
-                                                />
+                                {currentStage >= 0 ? (
+                                  <div
+                                    className="account-section__tracking-timeline"
+                                    role="list"
+                                    aria-label={`${item.name} progress`}
+                                  >
+                                    {ORDER_TRACKING_STAGES.map((stage, stageIndex) => {
+                                      const done = stageIndex <= currentStage;
+                                      const active = stageIndex === currentStage;
+                                      const stageUpdate = (item.statusHistory || []).find(
+                                        (entry) => entry.status === stage.status,
+                                      );
+                                      const stageTimestamp = stageUpdate?.at
+                                        || (stageIndex === 0 ? order.createdAt
+                                          : stage.status === "Delivered" ? item.deliveredAt : null);
+                                      return (
+                                        <div
+                                          key={stage.status}
+                                          className={`account-section__tracking-node ${done ? "is-done" : ""} ${active ? "is-active" : ""}`}
+                                          role="listitem"
+                                          aria-current={active ? "step" : undefined}
+                                        >
+                                          <div className="account-section__tracking-node-rail">
+                                            <div className="account-section__tracking-node-dot">
+                                              {done ? (active ? <span className="dot-pulse" /> : "✓") : ""}
+                                            </div>
+                                            {stageIndex < ORDER_TRACKING_STAGES.length - 1 && (
+                                              <div className={`account-section__tracking-node-line ${stageIndex < currentStage ? "is-done" : ""}`} />
+                                            )}
+                                          </div>
+                                          <div className="account-section__tracking-node-copy">
+                                            <div>
+                                              <b>{customerOrderStatus(stage.status)}</b>
+                                              {active && <span className="account-section__tracking-node-state">Current</span>}
+                                              <small>{stage.description}</small>
+                                              {stageTimestamp && (
+                                                <time className="account-section__tracking-node-time" dateTime={new Date(stageTimestamp).toISOString()}>
+                                                  {new Date(stageTimestamp).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
+                                                </time>
                                               )}
                                             </div>
-                                            <div className="account-section__tracking-node-copy">
-                                              <span className="account-section__tracking-node-icon">
-                                                {trackingStageIcons[stage]}
-                                              </span>
-                                              <div>
-                                                <b>{stage}</b>
-                                                <small>
-                                                  {trackingStageDesc[stage]}
-                                                </small>
-                                              </div>
-                                            </div>
                                           </div>
-                                        );
-                                      },
-                                    )}
+                                        </div>
+                                      );
+                                    })}
                                   </div>
                                 ) : (
-                                  <span className="account-section__tracking-special">
-                                    {status}
-                                  </span>
+                                  <p className="account-section__tracking-special">
+                                    {customerOrderStatus(status)}
+                                  </p>
+                                )}
+                                {(item.tracking?.carrier || item.tracking?.trackingNumber) && (
+                                  <div className="account-section__tracking-carrier">
+                                    <span>SHIPMENT DETAILS</span>
+                                    <strong>{item.tracking.carrier || "Carrier information"}</strong>
+                                    {item.tracking.trackingNumber && <small>Tracking number: {item.tracking.trackingNumber}</small>}
+                                    {/^https?:\/\//i.test(item.tracking.trackingUrl || "") && (
+                                      <a href={item.tracking.trackingUrl} target="_blank" rel="noopener noreferrer">
+                                        Track shipment ↗
+                                      </a>
+                                    )}
+                                  </div>
                                 )}
                               </div>
                             );
@@ -2764,6 +2894,11 @@ export default function AccountSection({
                     </article>
                   );
                 })}
+                {!visibleOrders.length && (
+                  <p className="account-section__order-message" role="status">
+                    No orders match these search and filter settings.
+                  </p>
+                )}
               </div>
             )}
           </div>

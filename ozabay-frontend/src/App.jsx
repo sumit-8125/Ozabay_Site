@@ -9,6 +9,10 @@ import RegionalCrafts from "./components/regional/RegionalCrafts.jsx";
 import TrustStrip from "./components/marketing/TrustStrip.jsx";
 import CraftFilm from "./components/marketing/CraftFilm.jsx";
 import MakerStories from "./components/marketing/MakerStories.jsx";
+import ProductShowcase from "./components/marketing/ProductShowcase.jsx";
+import ProductComparison from "./components/product/ProductComparison.jsx";
+import CatalogSearch from "./components/product/CatalogSearch.jsx";
+import { comparisonLimit, useProductComparison } from "./hooks/useProductComparison.js";
 import { IMG } from "./data/assets.js";
 import { INDIA_CRAFTS } from "./data/regionalCrafts.js";
 import { REGIONAL_CRAFT_PRODUCTS } from "./data/regionalCraftProducts.js";
@@ -72,6 +76,7 @@ const getProductSearchScore = (product, normalizedQuery) => {
         product.description,
         product.story,
         product.city,
+        product.craftState,
         product.material,
         product.offer,
       ]
@@ -112,11 +117,11 @@ function SupportModal({ onClose, onGoToOrders }) {
     },
     {
       q: "Where can I track my order?",
-      a: "Open your Account (top-right), go to the Orders tab, and click 'Track order' on any placed order. You'll see live status updates from your maker through every stage—crafting, shipped, out for delivery, and delivered.",
+      a: "Open your Account (top-right), go to the Orders tab, and click 'Track order' on any placed order. You'll see per-item progress, dated status milestones, and carrier tracking details when the maker supplies them.",
     },
     {
-      q: "What is your return and refund policy?",
-      a: "You can request a return on an item within 7 days of delivery. Open your Account → Orders and select 'Request return'. The maker reviews the request. If a paid item is approved, OzaBay support will follow up about the refund; the refund is not automatic.",
+      q: "What is your refund policy?",
+      a: "Vendors can opt in to seven-day refund requests for individual products. For an opted-in item, open Account → Orders and request a refund within 7 days of delivery. The maker reviews the request. If the maker declines, you can ask OzaBay admin to review it. Approved paid refunds still require support/payment follow-up; they are not automatic.",
     },
     {
       q: "How do I cancel an order?",
@@ -387,6 +392,8 @@ export default function App() {
   const [cartOwner, setCartOwner] = useState(undefined);
   const savedProductsLoadedRef = useRef(false);
   const pendingCheckoutAuth = useRef(false);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersError, setOrdersError] = useState("");
   const [orders, setOrders] = useState(() => {
     try {
       const key = account?.id
@@ -453,6 +460,51 @@ export default function App() {
     () => registeredProducts,
     [registeredProducts],
   );
+  const getStateCatalog = (state) => {
+    const vendorListings = catalogProducts.filter(
+      (product) => normalizeSearchText(product.craftState) === normalizeSearchText(state.name),
+    );
+    const regionalEdits = REGIONAL_CRAFT_PRODUCTS.filter((product) => product.state === state.name);
+    return {
+      products: vendorListings.length ? vendorListings : regionalEdits,
+      vendorOnly: vendorListings.length > 0,
+      loading: !registeredProductsLoaded,
+      error: registeredProductsError,
+    };
+  };
+  const comparisonListingsById = useMemo(
+    () => new Map(catalogProducts.map((product) => [String(product.id), product])),
+    [catalogProducts],
+  );
+  const sharedProductToken = useMemo(
+    () => new URLSearchParams(window.location.search).get("product"),
+    [],
+  );
+  useEffect(() => {
+    if (!sharedProductToken || !registeredProductsLoaded || vendorRoute) return;
+    let product = null;
+    if (sharedProductToken.startsWith("craft:")) {
+      const separator = sharedProductToken.indexOf("/");
+      if (separator > 6) {
+        const stateName = sharedProductToken.slice(6, separator);
+        const craftName = sharedProductToken.slice(separator + 1);
+        product = REGIONAL_CRAFT_PRODUCTS.find(
+          (item) => item.state === stateName && item.craft === craftName,
+        ) || null;
+      }
+    } else {
+      product = catalogProducts.find(
+        (item) => String(item.id) === sharedProductToken,
+      ) || null;
+    }
+    if (!product) return;
+    setModal({ type: "product", product });
+    const url = new URL(window.location.href);
+    url.searchParams.delete("product");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [catalogProducts, registeredProductsLoaded, sharedProductToken, vendorRoute]);
+  const { ids: comparisonIds, products: comparisonProducts, toggle: toggleComparison } =
+    useProductComparison(comparisonListingsById, registeredProductsLoaded);
   const normalizedQuery = useMemo(() => normalizeSearchText(query), [query]);
   const scoredProducts = useMemo(
     () =>
@@ -758,6 +810,8 @@ export default function App() {
               artisan: product.vendorId?.name || "OzaBay maker",
               material: "Handmade",
               offer: product.offer,
+              craftState: product.craftState?.trim() || "",
+              refundsEnabled: product.refundsEnabled === true,
               regularPrice: product.discountPercent ? money(product.price) : "",
               vendorProduct: true,
             };
@@ -880,6 +934,39 @@ export default function App() {
         ? c.map((x) => (x.id === p.id ? { ...x, qty: x.qty + 1 } : x))
         : [...c, { ...p, qty: 1 }],
     );
+  const reorderItems = (items = []) => {
+    const lines = [];
+    let missing = 0;
+    for (const item of items) {
+      if (item.fulfillmentStatus === "Cancelled") continue;
+      const product = registeredProducts.find(
+        (candidate) => candidate.id === `vendor-${item.productId}`,
+      );
+      if (product) lines.push({ product, qty: Math.max(1, item.qty || 1) });
+      else missing += 1;
+    }
+    if (lines.length) {
+      setCart((current) => {
+        let next = current;
+        for (const { product, qty: quantity } of lines) {
+          next = next.some((entry) => entry.id === product.id)
+            ? next.map((entry) => entry.id === product.id
+              ? { ...entry, qty: entry.qty + quantity }
+              : entry)
+            : [...next, { ...product, qty: quantity }];
+        }
+        return next;
+      });
+    }
+    return { added: lines.length, missing };
+  };
+  const canSaveForLater = (product) => comparisonListingsById.has(String(product.id));
+  const saveForLater = (product) => {
+    if (!canSaveForLater(product)) return;
+    const id = String(product.id);
+    setWish((current) => current.some((item) => String(item) === id) ? current : [...current, id]);
+    setCart((current) => current.filter((item) => String(item.id) !== id));
+  };
   const add = (p) => {
     if (isRegional(p)) {
       browseRelatedListings(p);
@@ -1073,6 +1160,8 @@ export default function App() {
   useEffect(() => {
     if (account?.accountType !== "user") {
       setOrders([]);
+      setOrdersLoading(false);
+      setOrdersError("");
       return;
     }
 
@@ -1080,9 +1169,14 @@ export default function App() {
     let latestRequest = 0;
     const loadOrders = ({ silent = false } = {}) => {
       const requestNumber = ++latestRequest;
+      if (!silent) {
+        setOrdersLoading(true);
+        setOrdersError("");
+      }
       requestAuthenticatedApi("/orders/mine", { cache: "no-store" })
         .then(({ orders: savedOrders }) => {
           if (cancelled || requestNumber !== latestRequest) return;
+          setOrdersError("");
           setOrders(
             (savedOrders || []).map((order) => ({
               id: order._id,
@@ -1095,6 +1189,9 @@ export default function App() {
                 priceValue: item.unitPrice,
                 fulfillmentStatus: item.fulfillmentStatus,
                 deliveredAt: item.deliveredAt,
+                refundsEnabled: item.refundsEnabled === true,
+                tracking: item.tracking,
+                statusHistory: item.statusHistory || [],
                 cashOnDelivery: item.cashOnDelivery,
                 cancellationRequest: item.cancellationRequest,
                 returnRequest: item.returnRequest,
@@ -1108,15 +1205,18 @@ export default function App() {
               cancelledAt: order.cancelledAt,
             })),
           );
+          if (!silent) setOrdersLoading(false);
         })
         .catch((error) => {
           if (!cancelled && requestNumber === latestRequest && !silent) {
+            setOrdersError(error.message || "Unable to load your orders.");
             console.error("Unable to load customer orders:", error);
+            setOrdersLoading(false);
           }
         });
     };
 
-    customerOrdersRefreshRef.current = () => loadOrders({ silent: true });
+    customerOrdersRefreshRef.current = () => loadOrders();
     loadOrders();
     const interval = window.setInterval(
       () => {
@@ -1317,6 +1417,9 @@ export default function App() {
         priceValue: item.unitPrice,
         fulfillmentStatus: item.fulfillmentStatus,
         deliveredAt: item.deliveredAt,
+        refundsEnabled: item.refundsEnabled === true,
+        tracking: item.tracking,
+        statusHistory: item.statusHistory || [],
         cashOnDelivery: item.cashOnDelivery,
         cancellationRequest: item.cancellationRequest,
         returnRequest: item.returnRequest,
@@ -1355,6 +1458,9 @@ export default function App() {
         priceValue: item.unitPrice,
         fulfillmentStatus: item.fulfillmentStatus,
         deliveredAt: item.deliveredAt,
+        refundsEnabled: item.refundsEnabled === true,
+        tracking: item.tracking,
+        statusHistory: item.statusHistory || [],
         cashOnDelivery: item.cashOnDelivery,
         cancellationRequest: item.cancellationRequest,
         returnRequest: item.returnRequest,
@@ -1389,6 +1495,46 @@ export default function App() {
         priceValue: item.unitPrice,
         fulfillmentStatus: item.fulfillmentStatus,
         deliveredAt: item.deliveredAt,
+        refundsEnabled: item.refundsEnabled === true,
+        tracking: item.tracking,
+        statusHistory: item.statusHistory || [],
+        cashOnDelivery: item.cashOnDelivery,
+        cancellationRequest: item.cancellationRequest,
+        returnRequest: item.returnRequest,
+      })),
+      total: savedOrder.total,
+      customer: savedOrder.customer,
+      status: savedOrder.orderStatus,
+      paymentMethod: savedOrder.paymentMethod,
+      paymentStatus: savedOrder.paymentStatus,
+      paymentDetails: savedOrder.paymentDetails,
+      cancelledAt: savedOrder.cancelledAt,
+    };
+    setOrders((current) =>
+      current.map((existing) => (existing.id === order.id ? order : existing)),
+    );
+    return result;
+  };
+  const requestOrderItemRefundAdminReview = async (orderId, productId) => {
+    const result = await requestAuthenticatedApi(
+      `/orders/${encodeURIComponent(orderId)}/items/${encodeURIComponent(productId)}/refund-review`,
+      { method: "POST", body: JSON.stringify({}) },
+    );
+    const savedOrder = result.order;
+    const order = {
+      id: savedOrder._id,
+      createdAt: savedOrder.createdAt,
+      updatedAt: savedOrder.updatedAt,
+      items: savedOrder.items.map((item) => ({
+        name: item.name,
+        productId: item.productId,
+        qty: item.quantity,
+        priceValue: item.unitPrice,
+        fulfillmentStatus: item.fulfillmentStatus,
+        deliveredAt: item.deliveredAt,
+        refundsEnabled: item.refundsEnabled === true,
+        tracking: item.tracking,
+        statusHistory: item.statusHistory || [],
         cashOnDelivery: item.cashOnDelivery,
         cancellationRequest: item.cancellationRequest,
         returnRequest: item.returnRequest,
@@ -1515,6 +1661,7 @@ export default function App() {
     setModal(null);
     navigate("/", { replace: true });
   };
+  const isAccountModal = modal === "account" || modal?.type === "account";
   const openAccount = () => setModal("account");
   const openNav = (id, extra) => {
     if (account?.accountType === "vendor" || vendorRoute) {
@@ -1738,12 +1885,11 @@ export default function App() {
               <Suspense fallback={<div className="catalog-loading">Loading craft edit…</div>}>
                 <StateCraftMarketplace
                   state={state}
-                  products={REGIONAL_CRAFT_PRODUCTS.filter(
-                    (p) => p.state === state.name,
-                  )}
+                  {...getStateCatalog(state)}
                   onBack={backToAtlas}
                   onProduct={(p) => setModal({ type: "product", product: p })}
                   onBrowse={browseRelatedListings}
+                  onAdd={add}
                   onToggleWish={toggleWish}
                   wish={wish}
                 />
@@ -1822,6 +1968,11 @@ export default function App() {
             )}
             <CraftFilm />
             <MakerStories />
+            <ProductShowcase
+              products={catalogProducts}
+              onOpenProduct={(product) => setModal({ type: "product", product })}
+              onOpenCollection={openCollection}
+            />
             {registeredProductsError && (
               <div className="oz-container">
                 <p className="registered-products__error" role="alert">
@@ -1984,6 +2135,14 @@ export default function App() {
                     ))}
                   </div>
                 </div>
+                {comparisonProducts.length > 0 && (
+                  <ProductComparison
+                    products={comparisonProducts}
+                    onRemove={(id) => toggleComparison(String(id))}
+                    onView={(product) => setModal({ type: "product", product })}
+                  />
+                )}
+
                 {/* Loading state */}
                 {!registeredProductsLoaded && !registeredProductsError && (
                   <div className="catalog-loading">
@@ -2127,6 +2286,15 @@ export default function App() {
                           >
                             Add to bag <span>↗</span>
                           </button>
+                          <button
+                            type="button"
+                            className="text-link product-compare-toggle"
+                            aria-pressed={comparisonIds.includes(String(product.id))}
+                            disabled={!comparisonIds.includes(String(product.id)) && comparisonIds.length >= comparisonLimit}
+                            onClick={() => toggleComparison(String(product.id))}
+                          >
+                            {comparisonIds.includes(String(product.id)) ? "Remove from compare" : comparisonIds.length >= comparisonLimit ? "3 pieces selected" : "Compare piece"}
+                          </button>
                         </TiltCard>
                       </Reveal>
                     ))}
@@ -2192,6 +2360,7 @@ export default function App() {
             </section>
 
             <RegionalCrafts
+              getStateCatalog={getStateCatalog}
               onRegion={openRegion}
               onProduct={(p) => setModal({ type: "product", product: p })}
             />
@@ -3058,88 +3227,25 @@ export default function App() {
               </>
             )}
             {modal === "search" && (
-              <>
-                <button className="modal-close" onClick={() => setModal(null)}>
-                  ×
-                </button>
-                <p className="eyebrow">Search OzaBay</p>
-                <h2>
-                  Find a <em>piece.</em>
-                </h2>
-                <div className="search-field">
-                  <input
-                    className="search-input"
-                    type="search"
-                    aria-label="Search products"
-                    autoFocus
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" && searchResults[0]) {
-                        event.preventDefault();
-                        setModal({
-                          type: "product",
-                          product: searchResults[0],
-                        });
-                      }
-                    }}
-                    placeholder="Search by product, craft, maker, place…"
-                  />
-                  {query && (
-                    <button
-                      type="button"
-                      className="search-clear"
-                      onClick={() => setQuery("")}
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-                <div className="search-results" aria-live="polite">
-                  {!query.trim() ? (
-                    <p className="search-results__message">
-                      Search names, crafts, makers, locations, or product
-                      details.
-                    </p>
-                  ) : searchResults.length ? (
-                    <>
-                      <p className="search-results__count">
-                        {searchMatches.length}{" "}
-                        {searchMatches.length === 1
-                          ? "matching piece"
-                          : "matching pieces"}
-                        {searchMatches.length > searchResults.length
-                          ? ` · showing the best ${searchResults.length}`
-                          : ""}
-                      </p>
-                      {searchResults.map((product) => (
-                        <button
-                          key={product.id}
-                          type="button"
-                          aria-label={`View ${product.name}, ${product.category}, ${product.price}`}
-                          onClick={() => setModal({ type: "product", product })}
-                        >
-                          <img loading="lazy" decoding="async" src={product.image} alt="" />
-                          <span>
-                            {product.name}
-                            <small>
-                              {product.category} · {product.artisan}
-                            </small>
-                          </span>
-                          <strong>{product.price}</strong>
-                        </button>
-                      ))}
-                    </>
-                  ) : (
-                    <p className="search-results__message">
-                      No matching products yet. Try a shorter name, craft,
-                      maker, or location.
-                    </p>
-                  )}
-                </div>
-              </>
+              <CatalogSearch
+                products={catalogProducts}
+                initialQuery={query}
+                loading={!registeredProductsLoaded}
+                error={registeredProductsError}
+                onRetry={() => window.location.reload()}
+                onClose={() => setModal(null)}
+                onProduct={(product) => setModal({ type: "product", product })}
+                onViewResults={(searchTerm) => {
+                  setQuery(searchTerm);
+                  setFilter("All");
+                  setPriceBand(null);
+                  setPage(1);
+                  setModal(null);
+                  go("products");
+                }}
+              />
             )}
-            {modal === "account" && (
+            {isAccountModal && (
               <>
                 <button className="modal-close" onClick={() => setModal(null)}>
                   ×
@@ -3147,6 +3253,8 @@ export default function App() {
                 {account ? (
                   <Suspense fallback={<div className="catalog-loading">Loading account…</div>}>
                     <AccountSection
+                      key={account.id}
+                      initialTab={modal?.initialTab}
                       account={account}
                       isVendor={account.accountType === "vendor"}
                       vendorProducts={vendorProducts}
@@ -3170,9 +3278,16 @@ export default function App() {
                         )
                       }
                       onRemoveBag={remove}
+                      canSaveForLater={canSaveForLater}
+                      onSaveForLater={saveForLater}
                       onUpdateQuantity={qty}
                       onAddToBag={add}
+                      onReorder={reorderItems}
                       onBuyNow={() => setModal("checkout")}
+                      onStartShopping={() => {
+                        setModal(null);
+                        go("products");
+                      }}
                       onOpenVendorPanel={() => {
                         setVendorRoute(true);
                         navigate("/vendor");
@@ -3180,8 +3295,11 @@ export default function App() {
                       }}
                       onLogout={logout}
                       orders={orders}
+                      ordersLoading={ordersLoading}
+                      ordersError={ordersError}
                       onCancelOrder={cancelCustomerOrder}
                       onRequestOrderItemReturn={requestOrderItemReturn}
+                      onRequestRefundAdminReview={requestOrderItemRefundAdminReview}
                       onRequestOrderItemCancellation={requestOrderItemCancellation}
                       onRefreshOrders={() => customerOrdersRefreshRef.current?.()}
                       onListSupportMessages={listSupportMessages}
@@ -4371,13 +4489,7 @@ export default function App() {
             {modal === "support" && (
               <SupportModal
                 onClose={() => setModal(null)}
-                onGoToOrders={
-                  account
-                    ? () => {
-                        setModal("account");
-                      }
-                    : null
-                }
+                onGoToOrders={customerId ? () => setModal({ type: "account", initialTab: "Orders" }) : null}
               />
             )}
             {modal === "about" && (
@@ -4423,7 +4535,7 @@ export default function App() {
           </div>
         </div>
       )}
-      {reviewProduct && modal !== "account" && (
+      {reviewProduct && !isAccountModal && (
         <Suspense fallback={null}>
           <ReviewForm
             product={reviewProduct}

@@ -9,6 +9,8 @@ const emptyProduct = {
   price: "",
   discountPercent: "0",
   offer: "",
+  craftState: "",
+  refundsEnabled: false,
 };
 
 const emptyLocation = {
@@ -90,6 +92,7 @@ export default function VendorDashboard({ account, request }) {
   const [ordersError, setOrdersError] = useState("");
   const [ordersNotice, setOrdersNotice] = useState("");
   const [orderActionId, setOrderActionId] = useState("");
+  const [trackingDrafts, setTrackingDrafts] = useState({});
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState("All");
   const [reviews, setReviews] = useState([]);
@@ -341,7 +344,7 @@ export default function VendorDashboard({ account, request }) {
     }
   };
 
-  const updateOrderItemStatus = async (orderId, productId, status) => {
+  const updateOrderItemStatus = async (orderId, productId, status, tracking = {}) => {
     const actionId = `${orderId}:${productId}`;
     setOrderActionId(actionId);
     setOrdersError("");
@@ -352,7 +355,7 @@ export default function VendorDashboard({ account, request }) {
         {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status }),
+          body: JSON.stringify({ status, ...tracking }),
         },
       );
       if (result?.order?._id) {
@@ -567,6 +570,8 @@ export default function VendorDashboard({ account, request }) {
       price: String(product.price),
       discountPercent: String(product.discountPercent || 0),
       offer: product.offer || "",
+      craftState: product.craftState || "",
+      refundsEnabled: product.refundsEnabled === true,
     });
     setRetainedImages(product.images || []);
     setRetainedVideo(product.video || null);
@@ -1102,6 +1107,26 @@ export default function VendorDashboard({ account, request }) {
                 ))}
               </div>
             </label>
+
+            <div className="vendor-product-form__row">
+              <label className="v-label">
+                <span>State of origin</span>
+                <input
+                  maxLength={80}
+                  placeholder="e.g. Rajasthan"
+                  value={form.craftState}
+                  onChange={(event) => setForm({ ...form, craftState: event.target.value })}
+                />
+              </label>
+              <label className="v-checkbox-label">
+                <input
+                  type="checkbox"
+                  checked={form.refundsEnabled}
+                  onChange={(event) => setForm({ ...form, refundsEnabled: event.target.checked })}
+                />
+                <span>Offer refund requests within 7 days of delivery</span>
+              </label>
+            </div>
 
             <label className="v-label">
               <span>Artisan Description & Story *</span>
@@ -2262,6 +2287,41 @@ export default function VendorDashboard({ account, request }) {
                       </small>
                       {item.fulfillmentStatus !== "Cancelled" && (
                         <div className="vendor-item-status-controls">
+                          <div className="vendor-tracking-fields">
+                            <label>
+                              <span>Carrier</span>
+                              <input maxLength={80} placeholder="Courier"
+                                value={trackingDrafts[`${order._id}:${item.productId}`]?.carrier ?? item.tracking?.carrier ?? ""}
+                                onChange={(event) => setTrackingDrafts((current) => ({
+                                  ...current,
+                                  [`${order._id}:${item.productId}`]: {
+                                    ...current[`${order._id}:${item.productId}`], carrier: event.target.value,
+                                  },
+                                }))} />
+                            </label>
+                            <label>
+                              <span>Tracking number</span>
+                              <input maxLength={80} placeholder="Tracking ID"
+                                value={trackingDrafts[`${order._id}:${item.productId}`]?.trackingNumber ?? item.tracking?.trackingNumber ?? ""}
+                                onChange={(event) => setTrackingDrafts((current) => ({
+                                  ...current,
+                                  [`${order._id}:${item.productId}`]: {
+                                    ...current[`${order._id}:${item.productId}`], trackingNumber: event.target.value,
+                                  },
+                                }))} />
+                            </label>
+                            <label>
+                              <span>Tracking URL</span>
+                              <input type="url" maxLength={500} placeholder="https://courier.example/track/…"
+                                value={trackingDrafts[`${order._id}:${item.productId}`]?.trackingUrl ?? item.tracking?.trackingUrl ?? ""}
+                                onChange={(event) => setTrackingDrafts((current) => ({
+                                  ...current,
+                                  [`${order._id}:${item.productId}`]: {
+                                    ...current[`${order._id}:${item.productId}`], trackingUrl: event.target.value,
+                                  },
+                                }))} />
+                            </label>
+                          </div>
                           <small>Update fulfillment:</small>
                           <div
                             className="vendor-item-status-actions"
@@ -2286,7 +2346,12 @@ export default function VendorDashboard({ account, request }) {
                                     || item.cancellationRequest?.status === "requested"
                                   }
                                   onClick={() =>
-                                    updateOrderItemStatus(order._id, item.productId, status)
+                                    updateOrderItemStatus(
+                                      order._id,
+                                      item.productId,
+                                      status,
+                                      trackingDrafts[`${order._id}:${item.productId}`] || {},
+                                    )
                                   }
                                 >
                                   {isUpdating && item.fulfillmentStatus !== status
@@ -2330,7 +2395,7 @@ export default function VendorDashboard({ account, request }) {
                       {item.returnRequest?.status
                         && item.returnRequest.status !== "none" && (
                           <small className={`vendor-return-status vendor-return-status--${item.returnRequest.status}`}>
-                            Return {item.returnRequest.status}
+                            Refund {item.returnRequest.status}
                           </small>
                         )}
                       {item.returnRequest?.status === "requested" && (

@@ -33,6 +33,7 @@ const paginationSchema = Joi.object({
   search: Joi.string().trim().max(100).allow("").default(""),
   type: Joi.string().valid("all", "user", "vendor").default("all"),
   sort: Joi.string().valid("newest", "price_desc", "price_asc").default("newest"),
+  refundReviewOnly: Joi.boolean().default(false),
 });
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -95,12 +96,15 @@ const getAdminSession = (req, res) =>
 
 const getSummary = async (req, res, next) => {
   try {
-    const [users, vendors, blockedAccounts, products, orders, paidOrders] = await Promise.all([
+    const [users, vendors, blockedAccounts, products, orders, refundReviewRequests, paidOrders] = await Promise.all([
       User.countDocuments({ accountType: "user" }),
       User.countDocuments({ accountType: "vendor" }),
       User.countDocuments({ isBlocked: true }),
       VendorProduct.countDocuments(),
       Order.countDocuments(),
+      Order.countDocuments({
+        items: { $elemMatch: { "returnRequest.adminReviewRequestedAt": { $type: "date" } } },
+      }),
       Order.aggregate([
         { $match: { paymentStatus: "paid" } },
         { $group: { _id: null, total: { $sum: "$total" } } },
@@ -113,6 +117,7 @@ const getSummary = async (req, res, next) => {
         blockedAccounts,
         products,
         orders,
+        refundReviewRequests,
         paidRevenue: paidOrders[0]?.total || 0,
       },
     });
@@ -225,6 +230,11 @@ const listOrders = async (req, res, next) => {
 
   try {
     const filter = {};
+    if (value.refundReviewOnly) {
+      filter.items = {
+        $elemMatch: { "returnRequest.adminReviewRequestedAt": { $type: "date" } },
+      };
+    }
     if (value.search) {
       const matcher = new RegExp(escapeRegex(value.search), "i");
       filter.$or = [
@@ -259,6 +269,51 @@ const listOrders = async (req, res, next) => {
         pages: Math.ceil(total / value.limit),
       },
     });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const markRefundReviewReviewed = async (req, res, next) => {
+  if (
+    !mongoose.Types.ObjectId.isValid(req.params.orderId)
+    || !mongoose.Types.ObjectId.isValid(req.params.productId)
+  ) {
+    return res.status(400).json({ message: "Invalid order or product identifier." });
+  }
+
+  try {
+    const productId = new mongoose.Types.ObjectId(req.params.productId);
+    const reviewedAt = new Date();
+    const order = await Order.findOneAndUpdate(
+      {
+        _id: req.params.orderId,
+        items: {
+          $elemMatch: {
+            productId,
+            "returnRequest.adminReviewRequestedAt": { $type: "date" },
+          },
+        },
+      },
+      {
+        $set: {
+          "items.$[item].returnRequest.adminReviewRequestedAt": null,
+          "items.$[item].returnRequest.adminReviewReviewedAt": reviewedAt,
+        },
+      },
+      {
+        arrayFilters: [
+          {
+            "item.productId": productId,
+            "item.returnRequest.adminReviewRequestedAt": { $type: "date" },
+          },
+        ],
+        returnDocument: "after",
+        runValidators: true,
+      },
+    );
+    if (!order) return res.status(409).json({ message: "This refund review is no longer pending." });
+    return res.status(200).json({ message: "Refund review marked as reviewed." });
   } catch (error) {
     return next(error);
   }
@@ -429,6 +484,7 @@ export {
   deleteProduct,
   getSummary,
   getSupportUnreadCount,
+  markRefundReviewReviewed,
   listAccounts,
   listOrders,
   listProducts,

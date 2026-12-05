@@ -60,6 +60,9 @@ const FULFILLMENT_STATUSES = [
 
 const vendorFulfillmentSchema = Joi.object({
   status: Joi.string().valid(...FULFILLMENT_STATUSES).required(),
+  carrier: Joi.string().trim().max(80).allow(""),
+  trackingNumber: Joi.string().trim().max(80).allow(""),
+  trackingUrl: Joi.string().trim().max(500).uri({ scheme: ["http", "https"] }).allow(""),
 });
 
 const returnRequestSchema = Joi.object({
@@ -297,7 +300,7 @@ const buildOrderItems = async (requestedItems) => {
     (id) => new mongoose.Types.ObjectId(id),
   );
   const products = await VendorProduct.find({ _id: { $in: productIds } })
-    .select("name price discountPercent images vendorId")
+    .select("name price discountPercent images vendorId refundsEnabled")
     .lean();
 
   if (products.length !== quantities.size) {
@@ -312,6 +315,7 @@ const buildOrderItems = async (requestedItems) => {
     return {
       productId: product._id,
       vendorId: product.vendorId,
+      refundsEnabled: product.refundsEnabled === true,
       name: product.name,
       image: product.images[0] || "",
       quantity,
@@ -898,7 +902,9 @@ const requestCustomerReturn = async (req, res, next) => {
             productId: new mongoose.Types.ObjectId(req.params.productId),
             fulfillmentStatus: "Delivered",
             deliveredAt: { $gt: windowStart, $lte: requestedAt },
+            refundsEnabled: true,
             "returnRequest.status": { $in: ["none", "rejected", null] },
+            "returnRequest.adminReviewRequestedAt": null,
           },
         },
       },
@@ -907,6 +913,10 @@ const requestCustomerReturn = async (req, res, next) => {
           "items.$[item].returnRequest.status": "requested",
           "items.$[item].returnRequest.reason": value.reason,
           "items.$[item].returnRequest.requestedAt": requestedAt,
+          "items.$[item].returnRequest.reviewedAt": null,
+          "items.$[item].returnRequest.reviewedBy": null,
+          "items.$[item].returnRequest.adminReviewRequestedAt": null,
+          "items.$[item].returnRequest.adminReviewReviewedAt": null,
         },
       },
       {
@@ -915,7 +925,9 @@ const requestCustomerReturn = async (req, res, next) => {
             "item.productId": new mongoose.Types.ObjectId(req.params.productId),
             "item.fulfillmentStatus": "Delivered",
             "item.deliveredAt": { $gt: windowStart, $lte: requestedAt },
+            "item.refundsEnabled": true,
             "item.returnRequest.status": { $in: ["none", "rejected", null] },
+            "item.returnRequest.adminReviewRequestedAt": null,
           },
         ],
         returnDocument: "after",
@@ -937,19 +949,22 @@ const requestCustomerReturn = async (req, res, next) => {
       if (!item) {
         return res.status(404).json({ message: "Product was not found in this order." });
       }
-      if (item.fulfillmentStatus !== "Delivered") {
+      if (!item.refundsEnabled) {
+        return res.status(409).json({ message: "This item was purchased without seven-day refunds." });
+      }
+      if (item.fulfillmentStatus !== "Delivered" || !item.deliveredAt || item.deliveredAt > requestedAt) {
         return res.status(409).json({
-          message: "Returns are available after the vendor marks this product delivered.",
+          message: "Refund requests are available after the vendor marks this product delivered.",
         });
       }
-      if (
-        !item.deliveredAt
-        || item.deliveredAt.getTime() <= windowStart.getTime()
-      ) {
-        return res.status(409).json({ message: "The 7-day return window has ended." });
+      if (item.deliveredAt <= windowStart) {
+        return res.status(409).json({ message: "The 7-day refund window has ended." });
+      }
+      if (item.returnRequest?.adminReviewRequestedAt) {
+        return res.status(409).json({ message: "This refund request is awaiting admin review." });
       }
       return res.status(409).json({
-        message: "A return request has already been submitted or reviewed for this product.",
+        message: "A refund request has already been submitted or reviewed for this product.",
       });
     }
 
@@ -959,7 +974,67 @@ const requestCustomerReturn = async (req, res, next) => {
     await sendOrderRequestEmail(order.toObject(), item, "return", "requested");
 
     return res.status(200).json({
-      message: "Return request sent to the vendor for review.",
+      message: "Refund request sent to the vendor for review.",
+      order: formatCustomerOrder(order.toObject()),
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const requestCustomerRefundAdminReview = async (req, res, next) => {
+  try {
+    if (
+      !mongoose.Types.ObjectId.isValid(req.params.orderId)
+      || !mongoose.Types.ObjectId.isValid(req.params.productId)
+    ) {
+      return res.status(400).json({ message: "Invalid order or product identifier." });
+    }
+    const productId = new mongoose.Types.ObjectId(req.params.productId);
+    const requestedAt = new Date();
+    const order = await Order.findOneAndUpdate(
+      {
+        _id: req.params.orderId,
+        customerId: req.authUserId,
+        items: { $elemMatch: {
+          productId,
+          "returnRequest.status": "rejected",
+          "returnRequest.adminReviewRequestedAt": null,
+          "returnRequest.adminReviewReviewedAt": null,
+        } },
+      },
+      { $set: { "items.$[item].returnRequest.adminReviewRequestedAt": requestedAt } },
+      {
+        arrayFilters: [{
+          "item.productId": productId,
+          "item.returnRequest.status": "rejected",
+          "item.returnRequest.adminReviewRequestedAt": null,
+          "item.returnRequest.adminReviewReviewedAt": null,
+        }],
+        returnDocument: "after",
+        runValidators: true,
+      },
+    );
+    if (!order) {
+      const currentOrder = await Order.findOne({
+        _id: req.params.orderId,
+        customerId: req.authUserId,
+      }).select("items");
+      if (!currentOrder) return res.status(404).json({ message: "Order not found." });
+      const item = currentOrder.items.find((entry) => String(entry.productId) === req.params.productId);
+      if (!item) return res.status(404).json({ message: "Product was not found in this order." });
+      if (item.returnRequest?.status !== "rejected") {
+        return res.status(409).json({
+          message: "Admin review is available after the vendor declines a refund request.",
+        });
+      }
+      if (item.returnRequest?.adminReviewReviewedAt) {
+        return res.status(409).json({ message: "This refund request has already received admin review." });
+      }
+      return res.status(409).json({ message: "This refund request has already been flagged for admin review." });
+    }
+    return res.status(200).json({
+      message: "Your refund request has been flagged for OzaBay admin review.",
       order: formatCustomerOrder(order.toObject()),
     });
   } catch (error) {
@@ -1054,7 +1129,7 @@ const deriveOrderStatus = (items = [], fallback = "Received") => {
 
 const formatCustomerOrder = (order) => {
   const status =
-    order.orderStatus === "Awaiting payment" || order.orderStatus === "Payment failed"
+    ["Awaiting payment", "Payment failed", "Cancelled"].includes(order.orderStatus)
       ? order.orderStatus
       : deriveOrderStatus(order.items, order.orderStatus);
   return {
@@ -1063,6 +1138,10 @@ const formatCustomerOrder = (order) => {
     items: (order.items || []).map((item) => ({
       ...item,
       fulfillmentStatus: item.fulfillmentStatus || order.orderStatus || "Received",
+      statusHistory:
+        item.statusHistory?.length && item.statusHistory[0].status !== "Received"
+          ? [{ status: "Received", at: order.createdAt }, ...item.statusHistory]
+          : item.statusHistory || [],
     })),
   };
 };
@@ -1251,14 +1330,21 @@ const updateVendorOrderItemStatus = async (req, res, next) => {
       return res.status(400).json({ message: "Invalid order or product identifier." });
     }
 
-    const { status } = await vendorFulfillmentSchema.validateAsync(req.body, {
-      abortEarly: true,
-    });
+    const { status, carrier, trackingNumber, trackingUrl } =
+      await vendorFulfillmentSchema.validateAsync(req.body, { abortEarly: true });
     const earlierStatuses = getEarlierFulfillmentStatuses(status);
     if (!earlierStatuses.length) {
       return res.status(409).json({
         message: "Products cannot move back to or repeat their current fulfillment status.",
       });
+    }
+    const transitionedAt = new Date();
+    const trackingSet = {};
+    if (carrier !== undefined || trackingNumber !== undefined || trackingUrl !== undefined) {
+      if (carrier !== undefined) trackingSet["items.$[item].tracking.carrier"] = carrier;
+      if (trackingNumber !== undefined) trackingSet["items.$[item].tracking.trackingNumber"] = trackingNumber;
+      if (trackingUrl !== undefined) trackingSet["items.$[item].tracking.trackingUrl"] = trackingUrl;
+      trackingSet["items.$[item].tracking.updatedAt"] = transitionedAt;
     }
     const productId = new mongoose.Types.ObjectId(req.params.productId);
     const order = await Order.findOneAndUpdate(
@@ -1275,7 +1361,12 @@ const updateVendorOrderItemStatus = async (req, res, next) => {
         },
       },
       {
-        $set: { "items.$[item].fulfillmentStatus": status },
+        $set: {
+          "items.$[item].fulfillmentStatus": status,
+          ...(status === "Delivered" && { "items.$[item].deliveredAt": transitionedAt }),
+          ...trackingSet,
+        },
+        $push: { "items.$[item].statusHistory": { status, at: transitionedAt } },
       },
       {
         arrayFilters: [
@@ -1293,30 +1384,6 @@ const updateVendorOrderItemStatus = async (req, res, next) => {
       return res.status(409).json({
         message: "This product cannot move to that fulfillment status. It may already be there or farther along.",
       });
-    }
-
-    if (status === "Delivered") {
-      const deliveredAt = new Date();
-      await Order.updateOne(
-        { _id: order._id },
-        { $set: { "items.$[item].deliveredAt": deliveredAt } },
-        {
-          arrayFilters: [
-            {
-              "item.productId": productId,
-              "item.vendorId": req.authUserId,
-              "item.fulfillmentStatus": "Delivered",
-              "item.deliveredAt": null,
-            },
-          ],
-        },
-      );
-      const deliveredItem = order.items.find(
-        (item) => String(item.productId) === String(productId),
-      );
-      if (deliveredItem && !deliveredItem.deliveredAt) {
-        deliveredItem.deliveredAt = deliveredAt;
-      }
     }
 
     const orderStatus = deriveOrderStatus(order.items, order.orderStatus);
@@ -1681,6 +1748,7 @@ export {
   listVendorOrders,
   sendOrderRequestEmail,
   requestCustomerReturn,
+  requestCustomerRefundAdminReview,
   requestCustomerItemCancellation,
   reviewVendorItemCancellation,
   reviewVendorReturnRequest,

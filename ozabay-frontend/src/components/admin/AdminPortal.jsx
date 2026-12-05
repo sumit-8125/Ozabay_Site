@@ -182,6 +182,7 @@ function AdminDashboard() {
   const [supportReply, setSupportReply] = useState({});
   const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0 });
   const [accountType, setAccountType] = useState("all");
+  const [refundReviewOnly, setRefundReviewOnly] = useState(false);
   const [productSort, setProductSort] = useState("newest");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -255,6 +256,7 @@ function AdminDashboard() {
       search,
       ...(tab === "accounts" ? { type: accountType } : {}),
       ...(tab === "products" ? { sort: productSort } : {}),
+      ...(tab === "orders" && refundReviewOnly ? { refundReviewOnly: "true" } : {}),
     });
     request(`/${tab}?${params}`)
       .then((result) => {
@@ -277,7 +279,7 @@ function AdminDashboard() {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [accountType, page, productSort, reloadId, request, search, tab]);
+  }, [accountType, page, productSort, refundReviewOnly, reloadId, request, search, tab]);
 
   useEffect(() => {
     if (tab !== "support") return undefined;
@@ -302,6 +304,22 @@ function AdminDashboard() {
     event.preventDefault();
     setPage(1);
     setSearch(searchInput.trim());
+  };
+
+  const markRefundReviewReviewed = async (orderId, productId) => {
+    const actionId = `${orderId}:${productId}`;
+    setBusyId(actionId);
+    setError("");
+    setNotice("");
+    try {
+      await request(`/orders/${orderId}/items/${productId}/refund-review`, { method: "PATCH" });
+      setNotice("Refund request marked as reviewed.");
+      setReloadId((current) => current + 1);
+    } catch (actionError) {
+      setError(actionError.message || "Unable to update refund review.");
+    } finally {
+      setBusyId("");
+    }
   };
 
   const updateAccountStatus = async (account) => {
@@ -613,6 +631,16 @@ function AdminDashboard() {
                     </select>
                   </>
                 )}
+                {tab === "orders" && (
+                  <label className="admin-refund-filter">
+                    <input
+                      type="checkbox"
+                      checked={refundReviewOnly}
+                      onChange={(event) => { setRefundReviewOnly(event.target.checked); setPage(1); }}
+                    />
+                    Refund requests awaiting admin review
+                  </label>
+                )}
                 <span>
                   {pagination.total} {tab === "accounts" ? "account" : "order"}
                   {pagination.total === 1 ? "" : "s"}
@@ -858,13 +886,29 @@ function AdminDashboard() {
                                   {item.returnRequest?.status
                                     && item.returnRequest.status !== "none" && (
                                       <small className={`admin-return-status admin-return-status--${item.returnRequest.status}`}>
-                                        Return {formatLabel(item.returnRequest.status)}
+                                        Refund {formatLabel(item.returnRequest.status)}
                                         {item.returnRequest.requestedAt
                                           && ` · ${formatDateTime(item.returnRequest.requestedAt)}`}
                                       </small>
                                     )}
                                   {item.returnRequest?.reason && (
-                                    <small>Return reason: {item.returnRequest.reason}</small>
+                                    <small>Refund reason: {item.returnRequest.reason}</small>
+                                  )}
+                                  {item.returnRequest?.adminReviewRequestedAt && (
+                                    <div className="admin-refund-review-action">
+                                      <small>Customer requested OzaBay admin review</small>
+                                      <button
+                                        type="button"
+                                        className="admin-action-button"
+                                        disabled={busyId === `${order._id}:${item.productId}`}
+                                        onClick={() => markRefundReviewReviewed(order._id, item.productId)}
+                                      >
+                                        {busyId === `${order._id}:${item.productId}` ? "Updating…" : "Mark reviewed"}
+                                      </button>
+                                    </div>
+                                  )}
+                                  {item.returnRequest?.adminReviewReviewedAt && (
+                                    <small>Admin reviewed {formatDateTime(item.returnRequest.adminReviewReviewedAt)}</small>
                                   )}
                                 </li>
                               ))}

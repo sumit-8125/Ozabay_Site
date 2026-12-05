@@ -2032,6 +2032,7 @@ export default function AccountSection({
                 </h3>
               </div>
               <span>
+                {filteringOrders ? `${visibleOrders.length} of ` : ""}
                 {orders.length} {orders.length === 1 ? "order" : "orders"}
               </span>
             </div>
@@ -2304,17 +2305,11 @@ export default function AccountSection({
                                       )}
                                     </>
                                   )}
-                                {item.fulfillmentStatus === "Delivered" &&
-                                  (!item.returnRequest ||
-                                    item.returnRequest.status === "none") &&
-                                  item.deliveredAt &&
-                                  Date.now() >=
-                                    new Date(item.deliveredAt).getTime() +
-                                      7 * 24 * 60 * 60 * 1000 && (
-                                    <small className="account-section__return-expired">
-                                      7-day refund window ended
-                                    </small>
-                                  )}
+                                {isRefundWindowExpired && (
+                                  <small className="account-section__return-expired">
+                                    7-day refund request window ended
+                                  </small>
+                                )}
                               </div>
 
                               {isCancellationFormOpen && (
@@ -2641,7 +2636,7 @@ export default function AccountSection({
                                   </div>
 
                                   <div className="account-section__return-panel-footer">
-                                    <span>🔒 7-day return guarantee</span>
+                                    <span>🔒 7-day refund request window</span>
                                     <span>·</span>
                                     <span>Artisan direct resolution</span>
                                     <span>·</span>

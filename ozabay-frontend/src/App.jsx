@@ -392,6 +392,8 @@ export default function App() {
   const [cartOwner, setCartOwner] = useState(undefined);
   const savedProductsLoadedRef = useRef(false);
   const pendingCheckoutAuth = useRef(false);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersError, setOrdersError] = useState("");
   const [orders, setOrders] = useState(() => {
     try {
       const key = account?.id
@@ -1086,6 +1088,8 @@ export default function App() {
   useEffect(() => {
     if (account?.accountType !== "user") {
       setOrders([]);
+      setOrdersLoading(false);
+      setOrdersError("");
       return;
     }
 
@@ -1093,9 +1097,14 @@ export default function App() {
     let latestRequest = 0;
     const loadOrders = ({ silent = false } = {}) => {
       const requestNumber = ++latestRequest;
+      if (!silent) {
+        setOrdersLoading(true);
+        setOrdersError("");
+      }
       requestAuthenticatedApi("/orders/mine", { cache: "no-store" })
         .then(({ orders: savedOrders }) => {
           if (cancelled || requestNumber !== latestRequest) return;
+          setOrdersError("");
           setOrders(
             (savedOrders || []).map((order) => ({
               id: order._id,
@@ -1124,15 +1133,18 @@ export default function App() {
               cancelledAt: order.cancelledAt,
             })),
           );
+          if (!silent) setOrdersLoading(false);
         })
         .catch((error) => {
           if (!cancelled && requestNumber === latestRequest && !silent) {
+            setOrdersError(error.message || "Unable to load your orders.");
             console.error("Unable to load customer orders:", error);
+            setOrdersLoading(false);
           }
         });
     };
 
-    customerOrdersRefreshRef.current = () => loadOrders({ silent: true });
+    customerOrdersRefreshRef.current = () => loadOrders();
     loadOrders();
     const interval = window.setInterval(
       () => {
@@ -3200,6 +3212,8 @@ export default function App() {
                       }}
                       onLogout={logout}
                       orders={orders}
+                      ordersLoading={ordersLoading}
+                      ordersError={ordersError}
                       onCancelOrder={cancelCustomerOrder}
                       onRequestOrderItemReturn={requestOrderItemReturn}
                       onRequestRefundAdminReview={requestOrderItemRefundAdminReview}

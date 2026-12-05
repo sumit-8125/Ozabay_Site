@@ -2395,7 +2395,7 @@ export default function VendorDashboard({ account, request }) {
                       {item.returnRequest?.status
                         && item.returnRequest.status !== "none" && (
                           <small className={`vendor-return-status vendor-return-status--${item.returnRequest.status}`}>
-                            Return {item.returnRequest.status}
+                            Refund {item.returnRequest.status}
                           </small>
                         )}
                       {item.returnRequest?.status === "requested" && (

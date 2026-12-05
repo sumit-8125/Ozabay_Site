@@ -2412,3 +2412,28 @@
     grid-template-columns: 1fr;
   }
 }
+
+
+/* Shipment details supplied by vendors are saved with the next fulfillment update. */
+.vendor-tracking-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.vendor-tracking-fields label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+}
+.vendor-tracking-fields input {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 7px 9px;
+  border: 1px solid var(--line, #d9dee7);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--navy, #16243b);
+}

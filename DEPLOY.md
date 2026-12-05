@@ -1,133 +1,258 @@
-# OzaBay: k3s + Envoy Gateway + Helm + GitHub Actions
+# OzaBay Deployment Guide
 
-```
-Internet ──▶ Envoy Gateway (port 80/443) ──▶ HTTPRoutes ──▶ ozabay-frontend  (/, /videos)
-                                                        └─▶ ozabay-backend   (/api, /uploads) ──▶ MongoDB Atlas
-git push main ──▶ GitHub Actions: image build ──▶ GHCR ──▶ SSH (user: sumit) ──▶ helm upgrade
+## k3s + Envoy Gateway + Helm + GitHub Actions
+
+This guide explains how to deploy OzaBay using k3s, Envoy Gateway, Helm, and GitHub Actions.
+
+## Architecture
+
+```text
+Internet ──▶ Envoy Gateway (ports 80/443) ──▶ HTTPRoutes
+                                                  |
+                              +-------------------+------------------+
+                              |                                      |
+                              v                                      v
+                     ozabay-frontend                       ozabay-backend
+                      (/, /videos)                         (/api, /uploads)
+                                                                     |
+                                                                     v
+                                                               MongoDB Atlas
+
+
+git push main ──▶ GitHub Actions: Build Images ──▶ GHCR
+                                                   |
+                                                   v
+                                         SSH (user: sumit)
+                                                   |
+                                                   v
+                                             helm upgrade
 ```
 
-| Folder | Kya hai | Kaun apply karta hai |
+## Project Structure
+
+| Folder | Description | Who Applies It |
 |---|---|---|
-| `ozabay-backend/helm`, `ozabay-frontend/helm` | app ke Helm charts | GitHub Actions, har push pe |
-| `infra/` | Envoy Gateway, cert-manager, Gateway, permissions, check | aap, server pe |
-| `.github/workflows/` | CI/CD | GitHub |
+| `ozabay-backend/helm`, `ozabay-frontend/helm` | Application Helm charts | GitHub Actions, on every push |
+| `infra/` | Envoy Gateway, cert-manager, Gateway, permissions, and validation scripts | You, on the server |
+| `.github/workflows/` | CI/CD workflows | GitHub Actions |
 
-**Ho chuka hai:**
-- [x] Server pe `sumit` user + SSH key (sirf GitHub Actions ke liye)
-- [x] GitHub repository secrets: `VPS_HOST`, `VPS_USER`, `VPS_KNOWN_HOSTS`, `VPS_SSH_KEY`
+## Completed Setup
 
-Teen phase mein chalna hai: **files server pe → apps setup → deployment.**
+- [x] Created the `sumit` user on the server.
+- [x] Configured an SSH key exclusively for GitHub Actions.
+- [x] Added the following GitHub repository secrets:
+  - `VPS_HOST`
+  - `VPS_USER`
+  - `VPS_KNOWN_HOSTS`
+  - `VPS_SSH_KEY`
+
+The deployment process is divided into three phases:
+
+1. Copy project files to the server.
+2. Set up the applications and infrastructure.
+3. Deploy the applications.
 
 ---
 
-# Phase 1: Files server pe
+# Phase 1: Copy Project Files to the Server
 
-## 1.1 Repo server pe laao
+## 1.1 Clone the Repository on the Server
+
+Run:
 
 ```bash
 git clone https://github.com/sumit-8125/Ozabay_Site.git ~/ozabay
 cd ~/ozabay && ls
 ```
-Baad mein repo mein kuch badle to server pe: `cd ~/ozabay && git pull`
 
-Push karne se deploy apne aap nahi hota. Jab tak GitHub variable `DEPLOY_ENABLED` = `true` nahi hai, pipeline sirf Docker image banati hai (3.1 dekho).
+To update the repository later, run:
 
-## 1.2 Server check karo
+```bash
+cd ~/ozabay && git pull
+```
+
+**Important:** Pushing code to GitHub does not automatically deploy the application until the GitHub variable `DEPLOY_ENABLED` is set to `true`. See Section 3.1.
+
+## 1.2 Check the Server
 
 ```bash
 cd ~/ozabay
 sudo bash infra/check.sh
 ```
-Ye script kuch badalti nahi. Har line `OK`, `..` (sirf jaankari) ya `FIX` hogi. Jo `FIX` aaye, Phase 2 mein uska section karo. Output share karna safe hai, koi secret value print nahi hoti.
+
+This script does not modify anything on the server.
+
+Each check will return one of the following:
+
+- `OK` — The check passed.
+- `..` — Informational message only.
+- `FIX` — An issue needs to be addressed.
+
+Resolve the issues marked `FIX` using the relevant sections in Phase 2.
+
+You can safely share the script output because it does not print secret values.
 
 ---
 
-# Phase 2: Apps setup
+# Phase 2: Set Up the Applications and Infrastructure
 
-Sirf wahi sections karo jo `check.sh` ne `FIX` bataye. 2.6 se aage sabke liye hain.
+Perform only the sections that are identified by `check.sh` as requiring a fix. Sections 2.6 onward apply to everyone.
 
-## 2.1 k3s install (sirf agar k3s nahi chal raha)
+## 2.1 Install k3s (Only If k3s Is Not Already Running)
 
 ```bash
 sudo mkdir -p /etc/rancher/k3s
 sudo cp ~/ozabay/infra/k3s/config.yaml /etc/rancher/k3s/config.yaml
 curl -sfL https://get.k3s.io | sudo sh -
-sudo kubectl get nodes        # STATUS: Ready
+sudo kubectl get nodes
 ```
 
-## 2.2 Traefik band karo (pehle se chal rahe k3s pe)
+Expected node status:
+
+```text
+STATUS: Ready
+```
+
+## 2.2 Disable Traefik on an Existing k3s Installation
+
+Traefik must be disabled because Envoy Gateway will be used instead.
 
 ```bash
 sudo mkdir -p /etc/rancher/k3s/config.yaml.d
+
 printf 'disable:\n  - traefik\n' | sudo tee /etc/rancher/k3s/config.yaml.d/no-traefik.yaml
+
 sudo systemctl restart k3s
 sleep 60
-sudo kubectl -n kube-system get pods | grep -i traefik     # kuch nahi aana chahiye
+
+sudo kubectl -n kube-system get pods | grep -i traefik
 ```
-k3s v1.37+ Gateway API CRDs khud lagata hai (`gateway-api-crd`). Ye theek hai, `setup.sh` unhi ko use karta hai.
-`check.sh` dobara chalao. Gateway API CRDs ab bhi "Helm release 'traefik-crd' ke paas" dikhe, aur cluster mein koi purana Gateway/HTTPRoute rakhna nahi hai, to:
+
+No output should be returned.
+
+### Gateway API CRDs
+
+According to this deployment configuration, k3s v1.37 and later installs Gateway API CRDs through `gateway-api-crd`. The setup script is designed to use those CRDs.
+
+Run `check.sh` again.
+
+If it still reports that the Gateway API CRDs belong to a Helm release named `traefik-crd`, and the cluster does not contain any Gateway or HTTPRoute resources that need to be preserved, remove the old CRDs:
+
 ```bash
 sudo kubectl get crd -o name | grep gateway.networking.k8s.io | xargs sudo kubectl delete
 ```
-`setup.sh` inhe Envoy ke saath sahi version (v1.6) mein dobara laga dega.
 
-## 2.3 Purana cert-manager (Helm se nahi laga)
+The `setup.sh` script will install the correct version (v1.6) together with Envoy Gateway.
 
-`setup.sh` cert-manager ko Helm se lagata hai, Gateway API support ke saath. Pehle se kisi aur tareeke (jaise `kubectl apply`) se laga ho to pehle use hatao.
+**Warning:** Deleting CRDs can also delete their associated custom resources. Do not run this command if existing Gateway API resources need to be preserved.
 
-1. `check.sh` mein cert-manager ka version dekho, jaise `...cert-manager-controller:v1.19.1`.
-2. `check.sh` ki certificates/issuers list dekho. Isme kuch kaam ka hai to **ruko aur output bhejo**.
-3. Kuch kaam ka nahi hai to (version wahi daalo jo laga hai):
+## 2.3 Remove an Older cert-manager Installation That Was Not Installed Through Helm
+
+The `setup.sh` script installs cert-manager through Helm with Gateway API support.
+
+If cert-manager was previously installed using another method, such as `kubectl apply`, remove the old installation first.
+
+Follow these steps:
+
+1. Check the cert-manager version in the `check.sh` output.
+
+   For example:
+
+   ```text
+   cert-manager-controller:v1.19.1
+   ```
+
+2. Review the certificates and issuers listed by `check.sh`.
+
+   If any of them are important or currently in use, stop and share the output before proceeding.
+
+3. If the existing cert-manager installation is no longer needed, remove it using the version currently installed.
+
+   Example using version `v1.19.1`:
+
    ```bash
    sudo kubectl delete -f https://github.com/cert-manager/cert-manager/releases/download/v1.19.1/cert-manager.yaml
-   sudo kubectl get ns cert-manager       # "NotFound" aane tak 1-2 min ruko
+
+   sudo kubectl get ns cert-manager
    ```
-cert-manager kisi aur naam ke Helm release se laga ho, to output bhejo, alag tareeka hai.
 
-## 2.4 `ozabay` namespace ki purani cheezein
+   Wait one or two minutes and check again until the namespace returns `NotFound`.
 
-Pichhle kisi setup ki deployment/service/ingress (Helm ke bina bani) Helm charts se takra sakti hain. `check.sh` ne jo naam `FIX` bataye, sirf wahi hatao:
+If cert-manager was installed through a Helm release with a different name, share the output first. That installation requires a different removal procedure.
+
+## 2.4 Remove Old Resources from the `ozabay` Namespace
+
+Resources from a previous deployment may conflict with the new Helm charts, particularly if they were created without Helm.
+
+Remove only the resources explicitly identified by `check.sh` as requiring removal.
+
+Examples:
+
 ```bash
-sudo kubectl -n ozabay delete deployment <naam>
-sudo kubectl -n ozabay delete service <naam>
-sudo kubectl -n ozabay delete ingress <naam>
+sudo kubectl -n ozabay delete deployment <name>
+sudo kubectl -n ozabay delete service <name>
+sudo kubectl -n ozabay delete ingress <name>
 ```
-Secrets mat hatana.
 
-## 2.5 Port 80/443 aur firewall
+**Do not delete Secrets.**
 
-- Host pe nginx/apache/Docker container port 80/443 pe ho to use band karo. Ye ports Envoy ko chahiye.
-- Port 80 aur 443 bahar se khule hone chahiye. 6443 (k3s API) internet pe **mat** kholna.
-- ufw on hai to (k3s docs wale rules):
-  ```bash
-  sudo ufw allow 80,443/tcp
-  sudo ufw allow from 10.42.0.0/16 to any
-  sudo ufw allow from 10.43.0.0/16 to any
-  ```
+## 2.5 Configure Ports 80/443 and the Firewall
 
-## 2.6 Cluster setup
+Ports 80 and 443 must be available for Envoy Gateway.
+
+- Stop nginx or Apache if either service is using ports 80 or 443.
+- Stop any Docker container that is already using these ports.
+- Ports 80 and 443 must be accessible from the internet.
+- Do not expose port 6443 (the k3s API) to the public internet.
+
+If UFW is enabled, apply the following rules:
+
+```bash
+sudo ufw allow 80,443/tcp
+sudo ufw allow from 10.42.0.0/16 to any
+sudo ufw allow from 10.43.0.0/16 to any
+```
+
+## 2.6 Set Up the Cluster
 
 ```bash
 cd ~/ozabay
 sudo bash infra/setup.sh
 ```
-Ye karta hai:
-- Helm (agar nahi hai)
-- Envoy Gateway v1.10.0
-- cert-manager v1.21.3 (Gateway API on)
-- `main-gateway`
-- `ozabay` namespace + `sumit` ki limited permissions
-- `sumit` ke liye kubeconfig
 
-Dobara chalana safe hai. Koi cheez gadbad mili to wahin ruk ke batata hai ki kya karna hai.
+The script performs the following operations:
 
-## 2.7 Backend ke secrets
+- Installs Helm if it is not already installed.
+- Installs Envoy Gateway v1.10.0.
+- Installs cert-manager v1.21.3 with Gateway API support.
+- Creates `main-gateway`.
+- Creates the `ozabay` namespace.
+- Configures limited permissions for the `sumit` user.
+- Creates a kubeconfig for the `sumit` user.
+
+The script is designed to be safe to run again. If it encounters an issue, it stops and explains what needs to be fixed.
+
+## 2.7 Configure Backend Secrets
+
+Create the environment file:
 
 ```bash
 nano ~/ozabay.env
 ```
-Asli production values daalo. Ek line, ek variable, `KEY=value`. **Quotes nahi, `=` ke aage-peeche space nahi.**
+
+Add your actual production values.
+
+Use one variable per line in the following format:
+
+```text
+KEY=value
 ```
+
+Do not use quotes around values, and do not add spaces before or after the `=` sign.
+
+Use this template:
+
+```dotenv
 MONGO_URI=
 JWT_SECRET=
 GOOGLE_CLIENT_ID=
@@ -139,114 +264,486 @@ RAZORPAY_KEY_SECRET=
 RAZORPAY_WEBHOOK_SECRET=
 ADMIN_EMAIL=
 ADMIN_PASSWORD_HASH=
-# optional (nahi hai to line hata do)
+
+# Optional: Remove these lines if they are not required.
 JWT_REFRESH_SECRET=
 EMAIL_FROM=
 EMAIL_REPLY_TO=
 ```
-Save: `Ctrl+O`, `Enter`. Bahar: `Ctrl+X`. Phir:
+
+Save the file:
+
+- Press `Ctrl+O`.
+- Press `Enter`.
+- Press `Ctrl+X` to exit.
+
+Check the variable names without displaying their values:
+
 ```bash
-cut -d= -f1 ~/ozabay.env                 # sirf keys ke naam, check ke liye
+cut -d= -f1 ~/ozabay.env
+```
+
+Create the Kubernetes Secret:
+
+```bash
 sudo kubectl -n ozabay create secret generic ozabay-backend-env --from-env-file=$HOME/ozabay.env
+```
+
+Verify that the Secret exists:
+
+```bash
 sudo kubectl -n ozabay get secret ozabay-backend-env
+```
+
+Delete the temporary environment file:
+
+```bash
 shred -u ~/ozabay.env
 ```
-Secret pehle se bana ho (`already exists`) to `create` ki jagah ye chalao:
+
+### If the Secret Already Exists
+
+If Kubernetes returns an `already exists` error, update it using:
+
 ```bash
-sudo kubectl -n ozabay create secret generic ozabay-backend-env --from-env-file=$HOME/ozabay.env --dry-run=client -o yaml | sudo kubectl apply -f -
+sudo kubectl -n ozabay create secret generic ozabay-backend-env \
+  --from-env-file=$HOME/ozabay.env \
+  --dry-run=client -o yaml | sudo kubectl apply -f -
 ```
 
-## 2.8 Atlas + aakhri check
+## 2.8 Configure MongoDB Atlas and Perform the Final Checks
 
-- **MongoDB Atlas → Network Access:** `103.190.54.119` add karo.
-- `sudo bash infra/check.sh` chalao. Saare `OK` aane chahiye.
-- Gateway check:
-  ```bash
-  sudo kubectl -n gateway get gateway                      # PROGRAMMED: True
-  sudo kubectl -n envoy-gateway-system get svc             # envoy-... EXTERNAL-IP = server IP
-  sudo -iu sumit helm list                                 # error nahi (khaali list theek hai)
-  ```
+In MongoDB Atlas, open **Network Access** and add this IP address:
+
+```text
+103.190.54.119
+```
+
+Run the final infrastructure check:
+
+```bash
+sudo bash infra/check.sh
+```
+
+All required checks should return `OK`.
+
+Verify the Gateway:
+
+```bash
+sudo kubectl -n gateway get gateway
+```
+
+Expected condition:
+
+```text
+PROGRAMMED: True
+```
+
+Check the Envoy Gateway service:
+
+```bash
+sudo kubectl -n envoy-gateway-system get svc
+```
+
+The Envoy service should show the server IP address as its `EXTERNAL-IP`.
+
+Finally, verify that the `sumit` user can access Helm:
+
+```bash
+sudo -iu sumit helm list
+```
+
+An empty Helm release list is acceptable. The command should not return an error.
 
 ---
 
-# Phase 3: Deployment
+# Phase 3: Application Deployment
 
-## 3.1 Deploy ka switch on karo
+## 3.1 Enable the Deployment Switch
 
-1. GitHub → repo → **Settings** → **Secrets and variables** → **Actions** → **Variables** tab → **New repository variable**
-   - Name: `DEPLOY_ENABLED`
-   - Value: `true`
-2. **Actions** → `backend` → **Run workflow** → `main` → **Run workflow**. Phir `frontend` ke liye bhi yahi.
+Open your GitHub repository:
 
-Iske baad har `main` push pe deploy apne aap hoga. Rokna ho to variable ko `false` kar do.
+`sumit-8125/Ozabay_Site`
 
-## 3.2 GHCR packages public (sirf pehli baar)
+Navigate to:
 
-Pehli run mein deploy step **fail hoga**, kyunki GHCR packages private bante hain. Koi nuksan nahi hai, Helm khud rollback karta hai.
-1. GitHub profile → **Packages** → `ozabay_site-backend` → **Package settings** → Danger Zone → **Change visibility** → **Public**
-2. `ozabay_site-frontend` ke liye bhi yahi karo.
-3. Actions mein dono runs pe **Re-run failed jobs**.
+**Settings → Secrets and variables → Actions → Variables → New repository variable**
 
-Ye permission repo owner (`sumit-8125`) ke paas hai.
+Create the following variable:
 
-Private hi rakhna ho to:
-1. `read:packages` wala classic token banao.
-2. Server pe: `sudo kubectl -n ozabay create secret docker-registry ghcr-pull --docker-server=ghcr.io --docker-username=<github-user> --docker-password=<token>`
-3. Dono `helm/values.yaml` mein `imagePullSecrets: [{ name: ghcr-pull }]` karo.
+| Field | Value |
+|---|---|
+| Name | `DEPLOY_ENABLED` |
+| Value | `true` |
 
-## 3.3 Test (DNS se pehle)
+### Trigger the First Deployment
+
+1. Open the **Actions** tab.
+2. Select the `backend` workflow.
+3. Click **Run workflow**.
+4. Select the `main` branch.
+5. Click **Run workflow**.
+6. Repeat the same steps for the `frontend` workflow.
+
+After this configuration, every push to the `main` branch will automatically trigger deployment.
+
+To disable automatic deployment later, change the variable value to:
+
+```text
+false
+```
+
+## 3.2 Make GHCR Packages Public (First Deployment Only)
+
+GHCR packages are private by default.
+
+During the first deployment, the deployment step may fail because Kubernetes cannot pull private images. According to this deployment process, Helm will roll back the failed upgrade.
+
+To make the packages public:
+
+1. Open your GitHub profile.
+2. Navigate to **Packages**.
+3. Open `ozabay_site-backend`.
+4. Select **Package settings**.
+5. Scroll down to **Danger Zone**.
+6. Select **Change visibility**.
+7. Change the package visibility to **Public**.
+
+Repeat these steps for:
+
+```text
+ozabay_site-frontend
+```
+
+The repository owner (`sumit-8125`) must have the required permissions.
+
+After changing the visibility of both packages:
+
+1. Open GitHub Actions.
+2. Find the failed backend and frontend workflow runs.
+3. Select **Re-run failed jobs** for both.
+
+### Alternative: Keep GHCR Packages Private
+
+If you prefer to keep the packages private:
+
+1. Create a GitHub classic Personal Access Token with `read:packages` permission.
+2. On the server, create a Kubernetes Docker registry Secret:
 
 ```bash
-sudo kubectl -n ozabay get pods                                                  # dono Running, READY 1/1
-curl -I -H "Host: ozabay.com" http://103.190.54.119/                             # 200 (frontend)
-curl -s -H "Host: ozabay.com" http://103.190.54.119/api/products | head -c 300    # JSON (backend)
+sudo kubectl -n ozabay create secret docker-registry ghcr-pull \
+  --docker-server=ghcr.io \
+  --docker-username=<github-user> \
+  --docker-password=<token>
 ```
-Browser mein dekhna ho to laptop ki hosts file mein `103.190.54.119 ozabay.com www.ozabay.com` daalo.
-**Login HTTP pe kaam nahi karega.** Production cookies `secure` hain, ye 3.4 ke baad chalega.
 
-## 3.4 DNS + HTTPS
+3. Update both Helm chart files:
 
-1. DNS: `ozabay.com` aur `www.ozabay.com` ka A record → `103.190.54.119` (Vercel wala hatao).
-2. `infra/main-gateway/values.yaml` mein ye set karo, phir server pe `sudo bash infra/setup.sh` chalao. Repo mein bhi commit karo, taaki dono jagah same rahe.
-   ```yaml
-   tls:
-     enabled: true
-   certManager:
-     createIssuers: true
-     email: "aapka-email@domain.com"
-   ```
-3. `sudo kubectl -n gateway get certificate` → `READY: True` (1-2 min).
-4. Dono `helm/values.yaml` mein `sectionName: http` ko `sectionName: https` karo → push.
-5. `infra/main-gateway/values.yaml` mein `redirectToHttps: true` → server pe `sudo bash infra/setup.sh`.
+```text
+ozabay-backend/helm/values.yaml
+ozabay-frontend/helm/values.yaml
+```
 
-Step 4 aur 5 ke beech kuch minute HTTP pe 404 aa sakta hai, isliye dono jaldi-jaldi karna.
+Add:
+
+```yaml
+imagePullSecrets:
+  - name: ghcr-pull
+```
+
+Make sure the Helm charts actually pass this setting to their pod templates.
+
+## 3.3 Test the Deployment Before Configuring DNS
+
+Check the application pods:
+
+```bash
+sudo kubectl -n ozabay get pods
+```
+
+Both applications should show:
+
+```text
+Running
+READY 1/1
+```
+
+Test the frontend:
+
+```bash
+curl -I -H "Host: ozabay.com" http://103.190.54.119/
+```
+
+Expected HTTP status:
+
+```text
+200
+```
+
+Test the backend:
+
+```bash
+curl -s -H "Host: ozabay.com" http://103.190.54.119/api/products | head -c 300
+```
+
+Expected response: JSON data.
+
+### Test Through a Browser Before DNS Configuration
+
+To test the application through your browser, add the following entries to your laptop's hosts file:
+
+```text
+103.190.54.119 ozabay.com www.ozabay.com
+```
+
+**Important:** Login will not work over HTTP because production cookies are configured as `secure`. Complete HTTPS configuration in Section 3.4 before testing login functionality.
+
+## 3.4 Configure DNS and HTTPS
+
+### Step 1: Configure DNS
+
+In your DNS provider, create the following A records:
+
+| Hostname | Record Type | Value |
+|---|---|---|
+| `ozabay.com` | A | `103.190.54.119` |
+| `www.ozabay.com` | A | `103.190.54.119` |
+
+Remove the old Vercel record if the domain is no longer intended to point to Vercel.
+
+### Step 2: Enable TLS in the Gateway Configuration
+
+Open:
+
+```text
+infra/main-gateway/values.yaml
+```
+
+Configure:
+
+```yaml
+tls:
+  enabled: true
+
+certManager:
+  createIssuers: true
+  email: "your-email@domain.com"
+```
+
+Replace the example email with your actual email address.
+
+After saving the file, run:
+
+```bash
+sudo bash infra/setup.sh
+```
+
+Also commit the updated configuration to GitHub so that the repository and server remain synchronized.
+
+### Step 3: Verify the TLS Certificate
+
+Run:
+
+```bash
+sudo kubectl -n gateway get certificate
+```
+
+The certificate should eventually show:
+
+```text
+READY: True
+```
+
+### Step 4: Update the Application Routes
+
+In both application Helm chart files:
+
+```text
+ozabay-backend/helm/values.yaml
+ozabay-frontend/helm/values.yaml
+```
+
+Change:
+
+```yaml
+sectionName: http
+```
+
+To:
+
+```yaml
+sectionName: https
+```
+
+Commit and push the changes to GitHub.
+
+### Step 5: Enable HTTPS Redirection
+
+Open:
+
+```text
+infra/main-gateway/values.yaml
+```
+
+Set:
+
+```yaml
+redirectToHttps: true
+```
+
+Then run on the server:
+
+```bash
+sudo bash infra/setup.sh
+```
+
+**Important:** Between Steps 4 and 5, the website may temporarily return an Envoy 404 response over HTTP. Complete both changes promptly.
 
 ---
 
-## Roz ka kaam
+# Daily Operations
 
-| Kaam | Command (server pe) |
+Use the following commands for routine maintenance.
+
+| Task | Command (Run on the Server) |
 |---|---|
-| Server check | `sudo bash ~/ozabay/infra/check.sh` |
-| Pods | `sudo kubectl -n ozabay get pods` |
-| Backend logs | `sudo kubectl -n ozabay logs deploy/ozabay-backend -f` |
-| Deploy history | `sudo -iu sumit helm history ozabay-backend` |
-| Pichhla version wapas | `sudo -iu sumit helm rollback ozabay-backend` |
-| Secret badla | 2.7 wala `--dry-run=client ... \| sudo kubectl apply -f -`, phir `sudo kubectl -n ozabay rollout restart deploy/ozabay-backend` |
-| Bina code badle redeploy | GitHub → Actions → backend/frontend → **Run workflow** |
-| Envoy Gateway upgrade | `sudo ENVOY_GATEWAY_VERSION=vX.Y.Z bash infra/setup.sh` (release notes pehle padho) |
+| Check server configuration | `sudo bash ~/ozabay/infra/check.sh` |
+| View application pods | `sudo kubectl -n ozabay get pods` |
+| Follow backend logs | `sudo kubectl -n ozabay logs deploy/ozabay-backend -f` |
+| View backend deployment history | `sudo -iu sumit helm history ozabay-backend` |
+| Roll back the backend | `sudo -iu sumit helm rollback ozabay-backend` |
+| Restart backend after a Secret update | `sudo kubectl -n ozabay rollout restart deployment/ozabay-backend` |
+| Redeploy without changing code | GitHub → Actions → backend/frontend → Run workflow |
+| Upgrade Envoy Gateway | `sudo ENVOY_GATEWAY_VERSION=vX.Y.Z bash infra/setup.sh` |
 
-## Problem aaye to
+Before upgrading Envoy Gateway, review the release notes for the target version.
 
-| Error | Wajah / fix |
+## Updating Backend Secrets
+
+Edit the environment file:
+
+```bash
+nano ~/ozabay.env
+```
+
+Apply the updated Secret:
+
+```bash
+sudo kubectl -n ozabay create secret generic ozabay-backend-env \
+  --from-env-file=$HOME/ozabay.env \
+  --dry-run=client -o yaml | \
+  sudo kubectl apply -f -
+```
+
+Restart the backend deployment:
+
+```bash
+sudo kubectl -n ozabay rollout restart deployment/ozabay-backend
+```
+
+Delete the temporary environment file when finished:
+
+```bash
+shred -u ~/ozabay.env
+```
+
+---
+
+# Troubleshooting
+
+| Error | Possible Cause / Solution |
 |---|---|
-| `Host key verification failed` | `VPS_KNOWN_HOSTS` secret galat |
-| `Permission denied (publickey)` | `VPS_SSH_KEY` galat, ya `sshd_config` ke `AllowUsers` mein `sumit` nahi |
-| `VPS pe helm nahi hai` | 2.6 nahi chala |
-| `invalid ownership metadata` | `ozabay` mein purani cheez padi hai (2.4) |
-| Pod `ImagePullBackOff` | GHCR package private hai (3.2) |
-| Pod `CreateContainerConfigError` | `ozabay-backend-env` secret nahi bana (2.7) |
-| Backend `CrashLoopBackOff` | `sudo kubectl -n ozabay logs deploy/ozabay-backend`: `... is not defined` = secret mein key missing; `MongooseServerSelectionError` = Atlas mein IP add nahi |
-| Site pe Envoy ka 404 | `sudo kubectl -n ozabay describe httproute`, Accepted/ResolvedRefs dekho |
-| Envoy service EXTERNAL-IP `<pending>` | port 80/443 pe kuch aur chal raha hai (2.5) |
-| Video beech mein ruk jaati hai | HTTPRoute timeouts dekho (`/videos`, `/api/products/media` = `0s`) |
+| `Host key verification failed` | The `VPS_KNOWN_HOSTS` GitHub secret may be incorrect. |
+| `Permission denied (publickey)` | The `VPS_SSH_KEY` secret may be incorrect, or `sumit` may be missing from `AllowUsers` in `sshd_config`. |
+| `VPS pe helm nahi hai` | Section 2.6 has not been completed. |
+| `invalid ownership metadata` | An old resource may exist in the `ozabay` namespace. Review Section 2.4. |
+| Pod shows `ImagePullBackOff` | The GHCR package may be private, or `imagePullSecrets` may be missing or misconfigured. |
+| Pod shows `CreateContainerConfigError` | The `ozabay-backend-env` Secret may be missing or incorrectly configured. |
+| Backend shows `CrashLoopBackOff` | Inspect logs using `sudo kubectl -n ozabay logs deploy/ozabay-backend`. |
+| Error says `... is not defined` | A required environment variable may be missing from the Kubernetes Secret. |
+| `MongooseServerSelectionError` | Check whether the server IP has been added to MongoDB Atlas Network Access and verify the MongoDB connection string. |
+| Envoy returns 404 | Run `sudo kubectl -n ozabay describe httproute` and inspect the `Accepted` and `ResolvedRefs` conditions. |
+
+---
+
+# Final Deployment Checklist
+
+## Phase 1: Repository Setup
+
+- [ ] Clone the repository on the server.
+- [ ] Run `infra/check.sh`.
+- [ ] Resolve all required `FIX` items.
+
+## Phase 2: Infrastructure Setup
+
+- [ ] Verify that k3s is running.
+- [ ] Disable Traefik if required.
+- [ ] Verify Gateway API CRDs.
+- [ ] Check the existing cert-manager installation.
+- [ ] Resolve conflicting Kubernetes resources.
+- [ ] Configure ports 80 and 443.
+- [ ] Run `infra/setup.sh`.
+- [ ] Create backend environment variables and the Kubernetes Secret.
+- [ ] Configure MongoDB Atlas Network Access.
+- [ ] Verify the Gateway and Envoy service.
+
+## Phase 3: Application Deployment
+
+- [ ] Set `DEPLOY_ENABLED=true`.
+- [ ] Run the backend workflow.
+- [ ] Run the frontend workflow.
+- [ ] Configure GHCR package access.
+- [ ] Verify both application pods.
+- [ ] Test frontend and backend endpoints.
+- [ ] Configure DNS records.
+- [ ] Enable TLS and cert-manager.
+- [ ] Verify certificate readiness.
+- [ ] Enable HTTPS routes.
+- [ ] Enable HTTP-to-HTTPS redirection.
+
+## Expected Final Architecture
+
+```text
+                         INTERNET
+                            |
+                            v
+                    DNS: ozabay.com
+                            |
+                            v
+                  Envoy Gateway (80/443)
+                            |
+                            v
+                       HTTPRoutes
+                       /        \
+                      /          \
+                     v            v
+             Frontend Service   Backend Service
+                     |            |
+                     v            v
+             Frontend Pods    Backend Pods
+                                  |
+                                  v
+                             MongoDB Atlas
+
+
+                    GITHUB ACTIONS
+                          |
+                    Push to main
+                          |
+                          v
+                    Build Docker Images
+                          |
+                          v
+                         GHCR
+                          |
+                          v
+                    SSH as sumit
+                          |
+                          v
+                     Helm Upgrade
+                          |
+                          v
+                     k3s Cluster
+```
+
+**Final Result:** OzaBay frontend and backend will run on the k3s cluster. Envoy Gateway will manage incoming HTTP and HTTPS traffic, MongoDB Atlas will provide the database, and GitHub Actions will automate Docker image builds and Helm-based deployments.

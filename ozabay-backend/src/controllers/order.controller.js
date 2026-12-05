@@ -1341,12 +1341,10 @@ const updateVendorOrderItemStatus = async (req, res, next) => {
     const transitionedAt = new Date();
     const trackingSet = {};
     if (carrier !== undefined || trackingNumber !== undefined || trackingUrl !== undefined) {
-      Object.assign(trackingSet, {
-        "items.$[item].tracking.carrier": carrier || "",
-        "items.$[item].tracking.trackingNumber": trackingNumber || "",
-        "items.$[item].tracking.trackingUrl": trackingUrl || "",
-        "items.$[item].tracking.updatedAt": transitionedAt,
-      });
+      if (carrier !== undefined) trackingSet["items.$[item].tracking.carrier"] = carrier;
+      if (trackingNumber !== undefined) trackingSet["items.$[item].tracking.trackingNumber"] = trackingNumber;
+      if (trackingUrl !== undefined) trackingSet["items.$[item].tracking.trackingUrl"] = trackingUrl;
+      trackingSet["items.$[item].tracking.updatedAt"] = transitionedAt;
     }
     const productId = new mongoose.Types.ObjectId(req.params.productId);
     const order = await Order.findOneAndUpdate(

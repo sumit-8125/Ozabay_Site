@@ -4,6 +4,7 @@ import {
   cancelCustomerOrder,
   listCustomerOrders,
   requestCustomerItemCancellation,
+  requestCustomerRefundAdminReview,
   requestCustomerReturn,
   verifyPayment,
 } from "../controllers/order.controller.js";
@@ -20,6 +21,7 @@ orderRouter.post(
   requestCustomerItemCancellation,
 );
 orderRouter.post("/:orderId/items/:productId/return", requestCustomerReturn);
+orderRouter.post("/:orderId/items/:productId/refund-review", requestCustomerRefundAdminReview);
 orderRouter.post("/", createOrder);
 orderRouter.post("/verify-payment", verifyPayment);
 orderRouter.use((error, req, res, next) => {

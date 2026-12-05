@@ -2150,6 +2150,7 @@ export default function AccountSection({
                                 <span>
                                   {item.name}
                                   {item.fulfillmentStatus && (
+                                    <>
                                     <small className="account-section__order-item-status">
                                       {customerOrderStatus(
                                         item.fulfillmentStatus,
@@ -2173,6 +2174,7 @@ export default function AccountSection({
                                         ))}
                                       </ol>
                                     )}
+                                    </>
                                   )}
                                   {item.cancellationRequest?.status
                                     && item.cancellationRequest.status !== "none" && (

@@ -95,6 +95,7 @@ export default function AccountSection({
   onCancelOrder,
   onRequestOrderItemCancellation,
   onRequestOrderItemReturn,
+  onRequestRefundAdminReview,
   onListSupportMessages,
   onGetSupportUnreadCount,
   onCreateSupportMessage,
@@ -130,6 +131,7 @@ export default function AccountSection({
   const [cancellationRequestError, setCancellationRequestError] = useState("");
   const [confirmCancelOrderId, setConfirmCancelOrderId] = useState("");
   const [returningItemId, setReturningItemId] = useState("");
+  const [reviewingRefundItemId, setReviewingRefundItemId] = useState("");
   const [returnFormKey, setReturnFormKey] = useState(""); // "orderId:productId"
   const [returnReason, setReturnReason] = useState("");
   const [returnCustomText, setReturnCustomText] = useState("");
@@ -203,6 +205,21 @@ export default function AccountSection({
       );
     } finally {
       setRequestingCancellationItemId("");
+    }
+  };
+
+  const requestRefundAdminReview = async (order, item) => {
+    const itemKey = `${order.id}:${item.productId}`;
+    setReviewingRefundItemId(itemKey);
+    setCancelOrderError("");
+    setCancelOrderNotice("");
+    try {
+      const result = await onRequestRefundAdminReview(order.id, item.productId);
+      setCancelOrderNotice(result?.message || "Your refund request has been sent to OzaBay admin for review.");
+    } catch (requestError) {
+      setCancelOrderError(requestError.message || "Unable to request admin review.");
+    } finally {
+      setReviewingRefundItemId("");
     }
   };
 
@@ -2021,6 +2038,7 @@ export default function AccountSection({
                           const returnDeadline =
                             deliveredAt + 7 * 24 * 60 * 60 * 1000;
                           const isReturnEligible =
+                            item.refundsEnabled === true &&
                             deliveredAt > 0 &&
                             deliveredAt <= Date.now() &&
                             Date.now() < returnDeadline;
@@ -2165,9 +2183,29 @@ export default function AccountSection({
                                 {item.fulfillmentStatus === "Delivered" &&
                                   item.returnRequest?.status === "rejected" &&
                                   !isReturnFormOpen && (
-                                    <small className="account-section__return-status account-section__return-status--rejected">
-                                      Previous return request declined
-                                    </small>
+                                    <>
+                                      <small className="account-section__return-status account-section__return-status--rejected">
+                                        Previous refund request declined
+                                      </small>
+                                      {onRequestRefundAdminReview &&
+                                        !item.returnRequest?.adminReviewRequestedAt &&
+                                        !item.returnRequest?.adminReviewReviewedAt && (
+                                          <button
+                                            type="button"
+                                            className="account-section__return-button"
+                                            disabled={reviewingRefundItemId === itemKey}
+                                            onClick={() => requestRefundAdminReview(order, item)}
+                                          >
+                                            {reviewingRefundItemId === itemKey ? "Sending to admin…" : "Ask OzaBay admin to review"}
+                                          </button>
+                                        )}
+                                      {item.returnRequest?.adminReviewRequestedAt && (
+                                        <small className="account-section__return-status">Sent to OzaBay admin for review</small>
+                                      )}
+                                      {item.returnRequest?.adminReviewReviewedAt && (
+                                        <small className="account-section__return-status">OzaBay admin review completed</small>
+                                      )}
+                                    </>
                                   )}
                                 {item.fulfillmentStatus === "Delivered" &&
                                   (!item.returnRequest ||

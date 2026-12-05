@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { VIDEOS } from "../../data/assets.js";
 import { apiUrl } from "../../utils/api.js";
+import ProductShare from "./ProductShare.jsx";
 
 export default function ProductDetail({
   product,
@@ -247,6 +248,8 @@ export default function ProductDetail({
             )}
           </div>
           <p>{product.description}</p>
+          {product.refundsEnabled && <p className="pdp-refund-note">This item supports refund requests within seven days of delivery.</p>}
+          <ProductShare product={product} />
           <div className="pdp-maker">
             <span>Made by</span>
             <strong>{product.artisan}</strong>
@@ -263,7 +266,7 @@ export default function ProductDetail({
               <p>{product.story}</p>
               <div className="craft-note">
                 <span>Craft passport</span>
-                <strong>{product.city ? `Handmade in ${product.city}` : "Independent maker listing"}</strong>
+                <strong>{product.city || product.craftState ? `Handmade in ${product.city || product.craftState}` : "Independent maker listing"}</strong>
                 <small>Small-batch edition · maker details supplied with the listing</small>
               </div>
             </div>

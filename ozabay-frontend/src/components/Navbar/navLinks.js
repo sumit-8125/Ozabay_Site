@@ -3,7 +3,7 @@ export const NAV_LINKS = [
   { id: "collections",    label: "Collections",     href: "/collections" },
   { id: "artisans",       label: "Artisans",        href: "/artisans" },
   { id: "create-your-own",label: "Create Your Own", href: "/create-your-own" },
-  { id: "journal",        label: "Journal",         href: "/journal" },
+  { id: "journal",        label: "Journal",         href: "/#reviews" },
   { id: "about",          label: "About",           href: "/about" },
   { id: "corporate",      label: "Corporate Gifts", href: "/corporate" },
   { id: "support",        label: "Support",         href: "/support" },

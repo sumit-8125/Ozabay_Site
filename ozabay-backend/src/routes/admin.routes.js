@@ -7,6 +7,7 @@ import {
   deleteProduct,
   getSummary,
   getSupportUnreadCount,
+  markRefundReviewReviewed,
   listAccounts,
   listOrders,
   listStudioBriefs,
@@ -36,6 +37,7 @@ adminRouter.get("/accounts", listAccounts);
 adminRouter.get("/studio-briefs", listStudioBriefs);
 adminRouter.get("/studio-briefs/:id/reference", getStudioReference);
 adminRouter.get("/orders", listOrders);
+adminRouter.patch("/orders/:orderId/items/:productId/refund-review", markRefundReviewReviewed);
 adminRouter.patch("/accounts/:accountId/status", updateAccountStatus);
 adminRouter.delete("/accounts/:accountId", deleteAccount);
 adminRouter.get("/products", listProducts);

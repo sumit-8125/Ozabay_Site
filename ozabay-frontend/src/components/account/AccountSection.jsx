@@ -2102,6 +2102,24 @@ export default function AccountSection({
                                         item.fulfillmentStatus,
                                       )}
                                     </small>
+                                    {item.tracking?.trackingNumber && (
+                                      <small className="account-section__tracking">
+                                        {item.tracking.carrier || "Shipment"} · {item.tracking.trackingNumber}
+                                        {item.tracking.trackingUrl && (
+                                          <> · <a href={item.tracking.trackingUrl} target="_blank" rel="noopener noreferrer">Track shipment</a></>
+                                        )}
+                                      </small>
+                                    )}
+                                    {item.statusHistory?.length > 0 && (
+                                      <ol className="account-section__status-history" aria-label="Order status history">
+                                        {[...item.statusHistory].reverse().map((entry, historyIndex) => (
+                                          <li key={`${entry.status}-${entry.at || historyIndex}`}>
+                                            {entry.status}
+                                            {entry.at && <time dateTime={new Date(entry.at).toISOString()}> · {new Date(entry.at).toLocaleDateString("en-IN", { dateStyle: "medium" })}</time>}
+                                          </li>
+                                        ))}
+                                      </ol>
+                                    )}
                                   )}
                                   {item.cancellationRequest?.status
                                     && item.cancellationRequest.status !== "none" && (

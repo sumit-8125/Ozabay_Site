@@ -934,6 +934,39 @@ export default function App() {
         ? c.map((x) => (x.id === p.id ? { ...x, qty: x.qty + 1 } : x))
         : [...c, { ...p, qty: 1 }],
     );
+  const reorderItems = (items = []) => {
+    const lines = [];
+    let missing = 0;
+    for (const item of items) {
+      if (item.fulfillmentStatus === "Cancelled") continue;
+      const product = registeredProducts.find(
+        (candidate) => candidate.id === `vendor-${item.productId}`,
+      );
+      if (product) lines.push({ product, qty: Math.max(1, item.qty || 1) });
+      else missing += 1;
+    }
+    if (lines.length) {
+      setCart((current) => {
+        let next = current;
+        for (const { product, qty: quantity } of lines) {
+          next = next.some((entry) => entry.id === product.id)
+            ? next.map((entry) => entry.id === product.id
+              ? { ...entry, qty: entry.qty + quantity }
+              : entry)
+            : [...next, { ...product, qty: quantity }];
+        }
+        return next;
+      });
+    }
+    return { added: lines.length, missing };
+  };
+  const canSaveForLater = (product) => comparisonListingsById.has(String(product.id));
+  const saveForLater = (product) => {
+    if (!canSaveForLater(product)) return;
+    const id = String(product.id);
+    setWish((current) => current.some((item) => String(item) === id) ? current : [...current, id]);
+    setCart((current) => current.filter((item) => String(item.id) !== id));
+  };
   const add = (p) => {
     if (isRegional(p)) {
       browseRelatedListings(p);
@@ -1628,6 +1661,7 @@ export default function App() {
     setModal(null);
     navigate("/", { replace: true });
   };
+  const isAccountModal = modal === "account" || modal?.type === "account";
   const openAccount = () => setModal("account");
   const openNav = (id, extra) => {
     if (account?.accountType === "vendor" || vendorRoute) {
@@ -3210,7 +3244,7 @@ export default function App() {
                 }}
               />
             )}
-            {modal === "account" && (
+            {isAccountModal && (
               <>
                 <button className="modal-close" onClick={() => setModal(null)}>
                   ×
@@ -3218,6 +3252,8 @@ export default function App() {
                 {account ? (
                   <Suspense fallback={<div className="catalog-loading">Loading account…</div>}>
                     <AccountSection
+                      key={account.id}
+                      initialTab={modal?.initialTab}
                       account={account}
                       isVendor={account.accountType === "vendor"}
                       vendorProducts={vendorProducts}
@@ -3241,9 +3277,16 @@ export default function App() {
                         )
                       }
                       onRemoveBag={remove}
+                      canSaveForLater={canSaveForLater}
+                      onSaveForLater={saveForLater}
                       onUpdateQuantity={qty}
                       onAddToBag={add}
+                      onReorder={reorderItems}
                       onBuyNow={() => setModal("checkout")}
+                      onStartShopping={() => {
+                        setModal(null);
+                        go("products");
+                      }}
                       onOpenVendorPanel={() => {
                         setVendorRoute(true);
                         navigate("/vendor");
@@ -4445,13 +4488,7 @@ export default function App() {
             {modal === "support" && (
               <SupportModal
                 onClose={() => setModal(null)}
-                onGoToOrders={
-                  account
-                    ? () => {
-                        setModal("account");
-                      }
-                    : null
-                }
+                onGoToOrders={customerId ? () => setModal({ type: "account", initialTab: "Orders" }) : null}
               />
             )}
             {modal === "about" && (
@@ -4497,7 +4534,7 @@ export default function App() {
           </div>
         </div>
       )}
-      {reviewProduct && modal !== "account" && (
+      {reviewProduct && !isAccountModal && (
         <Suspense fallback={null}>
           <ReviewForm
             product={reviewProduct}

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { money } from "../../utils/formatCurrency.js";
 import { canRequestItemRefund, getRefundRequestWindow, nextRefundExpiry } from "../../utils/refundEligibility.js";
 import { formatOrderSummary } from "../../utils/customerOrder.js";
+import { getOrderItemTrackingStatus, getOrderTrackingStageIndex, ORDER_TRACKING_STAGES } from "../../utils/orderTracking.js";
 import ProductShare from "../product/ProductShare.jsx";
 import OrderLoadNotice from "./OrderLoadNotice.jsx";
 import {
@@ -32,29 +33,6 @@ const customerTabs = [
   "Support",
 ];
 const vendorTabs = ["Profile", "My Products", "Support"];
-const orderTrackingStages = [
-  "In progress",
-  "Crafting",
-  "Shipped",
-  "Out for delivery",
-  "Delivered",
-];
-
-const trackingStageIcons = {
-  "In progress": "📋",
-  Crafting: "🪄",
-  Shipped: "📦",
-  "Out for delivery": "🚚",
-  Delivered: "✅",
-};
-
-const trackingStageDesc = {
-  "In progress": "Order confirmed & payment verified",
-  Crafting: "Artisan is handcrafting your piece",
-  Shipped: "Handed over to courier",
-  "Out for delivery": "On its way to your door",
-  Delivered: "Delivered — enjoy your craft!",
-};
 const customerOrderStatus = (status) =>
   status === "Received" ? "In progress" : status;
 
@@ -2824,82 +2802,87 @@ export default function AccountSection({
 
                           {/* Per-item journey */}
                           {(order.items || []).map((item, index) => {
-                            const status = customerOrderStatus(
-                              item.fulfillmentStatus ||
-                                (order.status === "Delivered"
-                                  ? "Delivered"
-                                  : order.status),
-                            );
-                            const currentStage =
-                              orderTrackingStages.indexOf(status);
+                            const status = getOrderItemTrackingStatus(order, item);
+                            const currentStage = getOrderTrackingStageIndex(status);
                             return (
                               <div
                                 className="account-section__tracking-item"
                                 key={`${item.name}-${index}`}
                               >
                                 <div className="account-section__tracking-item-head">
-                                  <strong>{item.name}</strong>
-                                  {orderTrackingStages.includes(status) && (
-                                    <span
-                                      className={`account-section__tracking-badge ${currentStage === orderTrackingStages.length - 1 ? "is-done" : "is-live"}`}
-                                    >
-                                      {trackingStageIcons[status]} {status}
-                                    </span>
-                                  )}
+                                  <div className="account-section__tracking-item-title">
+                                    <strong>{item.name}</strong>
+                                    <small>Quantity: {item.qty}</small>
+                                  </div>
+                                  <span
+                                    className={`account-section__tracking-badge ${currentStage === ORDER_TRACKING_STAGES.length - 1 ? "is-done" : currentStage >= 0 ? "is-live" : "is-special"}`}
+                                  >
+                                    {customerOrderStatus(status)}
+                                  </span>
                                 </div>
 
-                                {orderTrackingStages.includes(status) ? (
-                                  <div className="account-section__tracking-timeline">
-                                    {orderTrackingStages.map(
-                                      (stage, stageIndex) => {
-                                        const done = stageIndex <= currentStage;
-                                        const active =
-                                          stageIndex === currentStage;
-                                        return (
-                                          <div
-                                            key={stage}
-                                            className={`account-section__tracking-node ${done ? "is-done" : ""} ${active ? "is-active" : ""}`}
-                                          >
-                                            <div className="account-section__tracking-node-rail">
-                                              <div className="account-section__tracking-node-dot">
-                                                {done ? (
-                                                  active ? (
-                                                    <span className="dot-pulse" />
-                                                  ) : (
-                                                    "✓"
-                                                  )
-                                                ) : (
-                                                  ""
-                                                )}
-                                              </div>
-                                              {stageIndex <
-                                                orderTrackingStages.length -
-                                                  1 && (
-                                                <div
-                                                  className={`account-section__tracking-node-line ${stageIndex < currentStage ? "is-done" : ""}`}
-                                                />
+                                {currentStage >= 0 ? (
+                                  <div
+                                    className="account-section__tracking-timeline"
+                                    role="list"
+                                    aria-label={`${item.name} progress`}
+                                  >
+                                    {ORDER_TRACKING_STAGES.map((stage, stageIndex) => {
+                                      const done = stageIndex <= currentStage;
+                                      const active = stageIndex === currentStage;
+                                      const stageUpdate = (item.statusHistory || []).find(
+                                        (entry) => entry.status === stage.status,
+                                      );
+                                      const stageTimestamp = stageUpdate?.at
+                                        || (stageIndex === 0 ? order.createdAt
+                                          : stage.status === "Delivered" ? item.deliveredAt : null);
+                                      return (
+                                        <div
+                                          key={stage.status}
+                                          className={`account-section__tracking-node ${done ? "is-done" : ""} ${active ? "is-active" : ""}`}
+                                          role="listitem"
+                                          aria-current={active ? "step" : undefined}
+                                        >
+                                          <div className="account-section__tracking-node-rail">
+                                            <div className="account-section__tracking-node-dot">
+                                              {done ? (active ? <span className="dot-pulse" /> : "✓") : ""}
+                                            </div>
+                                            {stageIndex < ORDER_TRACKING_STAGES.length - 1 && (
+                                              <div className={`account-section__tracking-node-line ${stageIndex < currentStage ? "is-done" : ""}`} />
+                                            )}
+                                          </div>
+                                          <div className="account-section__tracking-node-copy">
+                                            <div>
+                                              <b>{customerOrderStatus(stage.status)}</b>
+                                              {active && <span className="account-section__tracking-node-state">Current</span>}
+                                              <small>{stage.description}</small>
+                                              {stageTimestamp && (
+                                                <time className="account-section__tracking-node-time" dateTime={new Date(stageTimestamp).toISOString()}>
+                                                  {new Date(stageTimestamp).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
+                                                </time>
                                               )}
                                             </div>
-                                            <div className="account-section__tracking-node-copy">
-                                              <span className="account-section__tracking-node-icon">
-                                                {trackingStageIcons[stage]}
-                                              </span>
-                                              <div>
-                                                <b>{stage}</b>
-                                                <small>
-                                                  {trackingStageDesc[stage]}
-                                                </small>
-                                              </div>
-                                            </div>
                                           </div>
-                                        );
-                                      },
-                                    )}
+                                        </div>
+                                      );
+                                    })}
                                   </div>
                                 ) : (
-                                  <span className="account-section__tracking-special">
-                                    {status}
-                                  </span>
+                                  <p className="account-section__tracking-special">
+                                    {customerOrderStatus(status)}
+                                  </p>
+                                )}
+                                {(item.tracking?.carrier || item.tracking?.trackingNumber) && (
+                                  <div className="account-section__tracking-carrier">
+                                    <span>SHIPMENT DETAILS</span>
+                                    <strong>{item.tracking.carrier || "Carrier information"}</strong>
+                                    {item.tracking.trackingNumber && <small>Tracking number: {item.tracking.trackingNumber}</small>}
+                                    {/^https?:\/\//i.test(item.tracking.trackingUrl || "") && (
+                                      <a href={item.tracking.trackingUrl} target="_blank" rel="noopener noreferrer">
+                                        Track shipment ↗
+                                      </a>
+                                    )}
+                                  </div>
                                 )}
                               </div>
                             );

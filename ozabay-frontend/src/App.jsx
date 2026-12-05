@@ -12,7 +12,7 @@ import MakerStories from "./components/marketing/MakerStories.jsx";
 import ProductShowcase from "./components/marketing/ProductShowcase.jsx";
 import ProductComparison from "./components/product/ProductComparison.jsx";
 import CatalogSearch from "./components/product/CatalogSearch.jsx";
-import { useProductComparison } from "./hooks/useProductComparison.js";
+import { comparisonLimit, useProductComparison } from "./hooks/useProductComparison.js";
 import { IMG } from "./data/assets.js";
 import { INDIA_CRAFTS } from "./data/regionalCrafts.js";
 import { REGIONAL_CRAFT_PRODUCTS } from "./data/regionalCraftProducts.js";
@@ -2290,9 +2290,10 @@ export default function App() {
                             type="button"
                             className="text-link product-compare-toggle"
                             aria-pressed={comparisonIds.includes(String(product.id))}
+                            disabled={!comparisonIds.includes(String(product.id)) && comparisonIds.length >= comparisonLimit}
                             onClick={() => toggleComparison(String(product.id))}
                           >
-                            {comparisonIds.includes(String(product.id)) ? "Remove from compare" : "Compare piece"}
+                            {comparisonIds.includes(String(product.id)) ? "Remove from compare" : comparisonIds.length >= comparisonLimit ? "3 pieces selected" : "Compare piece"}
                           </button>
                         </TiltCard>
                       </Reveal>

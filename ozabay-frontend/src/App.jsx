@@ -11,6 +11,7 @@ import CraftFilm from "./components/marketing/CraftFilm.jsx";
 import MakerStories from "./components/marketing/MakerStories.jsx";
 import ProductShowcase from "./components/marketing/ProductShowcase.jsx";
 import ProductComparison from "./components/product/ProductComparison.jsx";
+import ProductShare from "./components/product/ProductShare.jsx";
 import CatalogSearch from "./components/product/CatalogSearch.jsx";
 import { comparisonLimit, useProductComparison } from "./hooks/useProductComparison.js";
 import { IMG } from "./data/assets.js";
@@ -2278,14 +2279,17 @@ export default function App() {
                             </div>
                             <strong>{product.price}</strong>
                           </div>
-                          <button
-                            className="product-add"
-                            onClick={() => {
-                              if (add(product)) setModal("cart");
-                            }}
-                          >
-                            Add to bag <span>↗</span>
-                          </button>
+                          <div className="product-card__actions">
+                            <button
+                              className="product-add"
+                              onClick={() => {
+                                if (add(product)) setModal("cart");
+                              }}
+                            >
+                              Add to bag <span>↗</span>
+                            </button>
+                            <ProductShare product={product} />
+                          </div>
                           <button
                             type="button"
                             className="text-link product-compare-toggle"
@@ -2862,6 +2866,7 @@ export default function App() {
                 <p className="eyebrow">{modal.product.state} craft edit</p>
                 <h2>{modal.product.craft}</h2>
                 <p>{modal.product.description}</p>
+                <ProductShare product={modal.product} />
                 <button className="hero-action" onClick={() => browseRelatedListings(modal.product)}>Browse maker listings</button>
               </>
             )}

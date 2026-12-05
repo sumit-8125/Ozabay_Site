@@ -1107,6 +1107,9 @@ export default function App() {
                 priceValue: item.unitPrice,
                 fulfillmentStatus: item.fulfillmentStatus,
                 deliveredAt: item.deliveredAt,
+                refundsEnabled: item.refundsEnabled === true,
+                tracking: item.tracking,
+                statusHistory: item.statusHistory || [],
                 cashOnDelivery: item.cashOnDelivery,
                 cancellationRequest: item.cancellationRequest,
                 returnRequest: item.returnRequest,
@@ -1401,6 +1404,43 @@ export default function App() {
         priceValue: item.unitPrice,
         fulfillmentStatus: item.fulfillmentStatus,
         deliveredAt: item.deliveredAt,
+        cashOnDelivery: item.cashOnDelivery,
+        cancellationRequest: item.cancellationRequest,
+        returnRequest: item.returnRequest,
+      })),
+      total: savedOrder.total,
+      customer: savedOrder.customer,
+      status: savedOrder.orderStatus,
+      paymentMethod: savedOrder.paymentMethod,
+      paymentStatus: savedOrder.paymentStatus,
+      paymentDetails: savedOrder.paymentDetails,
+      cancelledAt: savedOrder.cancelledAt,
+    };
+    setOrders((current) =>
+      current.map((existing) => (existing.id === order.id ? order : existing)),
+    );
+    return result;
+  };
+  const requestOrderItemRefundAdminReview = async (orderId, productId) => {
+    const result = await requestAuthenticatedApi(
+      `/orders/${encodeURIComponent(orderId)}/items/${encodeURIComponent(productId)}/refund-review`,
+      { method: "POST", body: JSON.stringify({}) },
+    );
+    const savedOrder = result.order;
+    const order = {
+      id: savedOrder._id,
+      createdAt: savedOrder.createdAt,
+      updatedAt: savedOrder.updatedAt,
+      items: savedOrder.items.map((item) => ({
+        name: item.name,
+        productId: item.productId,
+        qty: item.quantity,
+        priceValue: item.unitPrice,
+        fulfillmentStatus: item.fulfillmentStatus,
+        deliveredAt: item.deliveredAt,
+        refundsEnabled: item.refundsEnabled === true,
+        tracking: item.tracking,
+        statusHistory: item.statusHistory || [],
         cashOnDelivery: item.cashOnDelivery,
         cancellationRequest: item.cancellationRequest,
         returnRequest: item.returnRequest,
@@ -3215,6 +3255,7 @@ export default function App() {
                       orders={orders}
                       onCancelOrder={cancelCustomerOrder}
                       onRequestOrderItemReturn={requestOrderItemReturn}
+                      onRequestRefundAdminReview={requestOrderItemRefundAdminReview}
                       onRequestOrderItemCancellation={requestOrderItemCancellation}
                       onRefreshOrders={() => customerOrdersRefreshRef.current?.()}
                       onListSupportMessages={listSupportMessages}

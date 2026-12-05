@@ -117,11 +117,11 @@ function SupportModal({ onClose, onGoToOrders }) {
     },
     {
       q: "Where can I track my order?",
-      a: "Open your Account (top-right), go to the Orders tab, and click 'Track order' on any placed order. You'll see live status updates from your maker through every stage—crafting, shipped, out for delivery, and delivered.",
+      a: "Open your Account (top-right), go to the Orders tab, and click 'Track order' on any placed order. You'll see per-item progress, dated status milestones, and carrier tracking details when the maker supplies them.",
     },
     {
-      q: "What is your return and refund policy?",
-      a: "You can request a return on an item within 7 days of delivery. Open your Account → Orders and select 'Request return'. The maker reviews the request. If a paid item is approved, OzaBay support will follow up about the refund; the refund is not automatic.",
+      q: "What is your refund policy?",
+      a: "Vendors can opt in to seven-day refund requests for individual products. For an opted-in item, open Account → Orders and request a refund within 7 days of delivery. The maker reviews the request. If the maker declines, you can ask OzaBay admin to review it. Approved paid refunds still require support/payment follow-up; they are not automatic.",
     },
     {
       q: "How do I cancel an order?",

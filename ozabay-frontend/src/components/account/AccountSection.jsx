@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { money } from "../../utils/formatCurrency.js";
+import OrderLoadNotice from "./OrderLoadNotice.jsx";
 import "./AccountSection.css";
 
 function passwordScore(value) {
@@ -91,6 +92,8 @@ export default function AccountSection({
   onOpenVendorPanel,
   onLogout,
   orders = [],
+  ordersLoading = false,
+  ordersError = "",
   onRefreshOrders,
   onCancelOrder,
   onRequestOrderItemCancellation,
@@ -1974,7 +1977,12 @@ export default function AccountSection({
                 {orders.length} {orders.length === 1 ? "order" : "orders"}
               </span>
             </div>
-            {orders.length === 0 ? (
+            <OrderLoadNotice
+              state={ordersLoading ? "loading" : ordersError ? "error" : "ready"}
+              hasOrders={orders.length > 0}
+              onRetry={onRefreshOrders}
+            />
+            {orders.length === 0 && (ordersLoading || ordersError) ? null : orders.length === 0 ? (
               <div className="account-section__empty">
                 <span
                   className="account-section__empty-icon"

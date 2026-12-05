@@ -1,6 +1,6 @@
 .pshow{padding-top:56px;padding-bottom:56px}
 .pshow__chips{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}
-.pshow__chips button{padding:8px 14px;border:1px solid #dfe4eb;border-radius:999px;background:#fff;color:inherit;font:600 12px inherit;cursor:pointer}
+.pshow__chips button{padding:8px 14px;border:1px solid #dfe4eb;border-radius:999px;background:#fff;color:inherit;font:600 12px/1.2 var(--ozb-sans, Inter, sans-serif);cursor:pointer}
 .pshow__chips button.is-active{background:#0b1a33;border-color:#0b1a33;color:#fff}
 .pshow__stage{position:relative}
 .pshow__track{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:4px}

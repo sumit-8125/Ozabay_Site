@@ -886,7 +886,7 @@ function AdminDashboard() {
                                   {item.returnRequest?.status
                                     && item.returnRequest.status !== "none" && (
                                       <small className={`admin-return-status admin-return-status--${item.returnRequest.status}`}>
-                                        Return {formatLabel(item.returnRequest.status)}
+                                        Refund {formatLabel(item.returnRequest.status)}
                                         {item.returnRequest.requestedAt
                                           && ` · ${formatDateTime(item.returnRequest.requestedAt)}`}
                                       </small>

@@ -673,3 +673,25 @@
 .account-section__tracking a { color: inherit; text-decoration: underline; }
 .account-section__status-history { margin: 6px 0 8px; padding-left: 18px; color: #5d6877; font-size: .78rem; }
 .account-section__status-history time { color: #7c8794; }
+
+.account-section__order-filters {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.5fr) repeat(2, minmax(140px, 1fr));
+  gap: 8px;
+  margin: 14px 0 18px;
+}
+.account-section__order-filters input,
+.account-section__order-filters select {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid var(--line, #d9dee7);
+  border-radius: 4px;
+  background: white;
+  color: var(--navy, #17243b);
+  font: inherit;
+}
+@media (max-width: 640px) {
+  .account-section__order-filters { grid-template-columns: 1fr; }
+}

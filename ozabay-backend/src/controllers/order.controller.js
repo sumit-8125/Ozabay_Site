@@ -1330,13 +1330,22 @@ const updateVendorOrderItemStatus = async (req, res, next) => {
       return res.status(400).json({ message: "Invalid order or product identifier." });
     }
 
-    const { status } = await vendorFulfillmentSchema.validateAsync(req.body, {
-      abortEarly: true,
-    });
+    const { status, carrier, trackingNumber, trackingUrl } =
+      await vendorFulfillmentSchema.validateAsync(req.body, { abortEarly: true });
     const earlierStatuses = getEarlierFulfillmentStatuses(status);
     if (!earlierStatuses.length) {
       return res.status(409).json({
         message: "Products cannot move back to or repeat their current fulfillment status.",
+      });
+    }
+    const transitionedAt = new Date();
+    const trackingSet = {};
+    if (carrier !== undefined || trackingNumber !== undefined || trackingUrl !== undefined) {
+      Object.assign(trackingSet, {
+        "items.$[item].tracking.carrier": carrier || "",
+        "items.$[item].tracking.trackingNumber": trackingNumber || "",
+        "items.$[item].tracking.trackingUrl": trackingUrl || "",
+        "items.$[item].tracking.updatedAt": transitionedAt,
       });
     }
     const productId = new mongoose.Types.ObjectId(req.params.productId);
@@ -1354,7 +1363,12 @@ const updateVendorOrderItemStatus = async (req, res, next) => {
         },
       },
       {
-        $set: { "items.$[item].fulfillmentStatus": status },
+        $set: {
+          "items.$[item].fulfillmentStatus": status,
+          ...(status === "Delivered" && { "items.$[item].deliveredAt": transitionedAt }),
+          ...trackingSet,
+        },
+        $push: { "items.$[item].statusHistory": { status, at: transitionedAt } },
       },
       {
         arrayFilters: [
@@ -1372,30 +1386,6 @@ const updateVendorOrderItemStatus = async (req, res, next) => {
       return res.status(409).json({
         message: "This product cannot move to that fulfillment status. It may already be there or farther along.",
       });
-    }
-
-    if (status === "Delivered") {
-      const deliveredAt = new Date();
-      await Order.updateOne(
-        { _id: order._id },
-        { $set: { "items.$[item].deliveredAt": deliveredAt } },
-        {
-          arrayFilters: [
-            {
-              "item.productId": productId,
-              "item.vendorId": req.authUserId,
-              "item.fulfillmentStatus": "Delivered",
-              "item.deliveredAt": null,
-            },
-          ],
-        },
-      );
-      const deliveredItem = order.items.find(
-        (item) => String(item.productId) === String(productId),
-      );
-      if (deliveredItem && !deliveredItem.deliveredAt) {
-        deliveredItem.deliveredAt = deliveredAt;
-      }
     }
 
     const orderStatus = deriveOrderStatus(order.items, order.orderStatus);

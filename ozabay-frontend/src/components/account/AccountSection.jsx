@@ -1,6 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { money } from "../../utils/formatCurrency.js";
 import OrderLoadNotice from "./OrderLoadNotice.jsx";
+import {
+  customerOrderFilters,
+  customerOrderSorts,
+  filterCustomerOrders,
+  sortCustomerOrders,
+} from "../../utils/customerOrderFilters.js";
 import "./AccountSection.css";
 
 function passwordScore(value) {
@@ -141,6 +147,9 @@ export default function AccountSection({
   const [returnFeedback, setReturnFeedback] = useState({}); // { [itemKey]: { type: "success" | "error", message: string, reason?: string } }
   const [returnError, setReturnError] = useState({}); // { [itemKey]: string }
   const [trackingOrderId, setTrackingOrderId] = useState("");
+  const [orderSearch, setOrderSearch] = useState("");
+  const [orderFilter, setOrderFilter] = useState("All orders");
+  const [orderSort, setOrderSort] = useState("Newest first");
   const [showPasswords, setShowPasswords] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [supportTickets, setSupportTickets] = useState([]);
@@ -155,6 +164,10 @@ export default function AccountSection({
   const tabsRef = useRef(null);
   const tabRefs = useRef([]);
   const [indicator, setIndicator] = useState({ translateX: 0, width: 0 });
+  const visibleOrders = sortCustomerOrders(
+    filterCustomerOrders(orders, orderSearch, orderFilter),
+    orderSort,
+  );
   const passwordScoreValue = passwordScore(passwordForm.newPassword);
   const dirty =
     profile.name !== (account.name || "") ||
@@ -1977,6 +1990,21 @@ export default function AccountSection({
                 {orders.length} {orders.length === 1 ? "order" : "orders"}
               </span>
             </div>
+            <div className="account-section__order-filters">
+              <input
+                type="search"
+                value={orderSearch}
+                onChange={(event) => setOrderSearch(event.target.value)}
+                aria-label="Search orders"
+                placeholder="Search order, product or tracking number"
+              />
+              <select value={orderFilter} onChange={(event) => setOrderFilter(event.target.value)} aria-label="Filter orders">
+                {customerOrderFilters.map((filter) => <option key={filter} value={filter}>{filter}</option>)}
+              </select>
+              <select value={orderSort} onChange={(event) => setOrderSort(event.target.value)} aria-label="Sort orders">
+                {customerOrderSorts.map((sort) => <option key={sort} value={sort}>{sort}</option>)}
+              </select>
+            </div>
             <OrderLoadNotice
               state={ordersLoading ? "loading" : ordersError ? "error" : "ready"}
               hasOrders={orders.length > 0}
@@ -2014,7 +2042,7 @@ export default function AccountSection({
                     {cancelOrderNotice}
                   </p>
                 )}
-                {orders.map((order) => {
+                {visibleOrders.map((order) => {
                   const displayStatus = customerOrderStatus(order.status);
                   return (
                     <article
@@ -2828,6 +2856,11 @@ export default function AccountSection({
                     </article>
                   );
                 })}
+                {!visibleOrders.length && (
+                  <p className="account-section__order-message" role="status">
+                    No orders match these search and filter settings.
+                  </p>
+                )}
               </div>
             )}
           </div>

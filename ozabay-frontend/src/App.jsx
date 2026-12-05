@@ -9,6 +9,9 @@ import RegionalCrafts from "./components/regional/RegionalCrafts.jsx";
 import TrustStrip from "./components/marketing/TrustStrip.jsx";
 import CraftFilm from "./components/marketing/CraftFilm.jsx";
 import MakerStories from "./components/marketing/MakerStories.jsx";
+import ProductShowcase from "./components/marketing/ProductShowcase.jsx";
+import ProductComparison from "./components/product/ProductComparison.jsx";
+import { useProductComparison } from "./hooks/useProductComparison.js";
 import { IMG } from "./data/assets.js";
 import { INDIA_CRAFTS } from "./data/regionalCrafts.js";
 import { REGIONAL_CRAFT_PRODUCTS } from "./data/regionalCraftProducts.js";
@@ -72,6 +75,7 @@ const getProductSearchScore = (product, normalizedQuery) => {
         product.description,
         product.story,
         product.city,
+        product.craftState,
         product.material,
         product.offer,
       ]
@@ -453,6 +457,12 @@ export default function App() {
     () => registeredProducts,
     [registeredProducts],
   );
+  const comparisonListingsById = useMemo(
+    () => new Map(catalogProducts.map((product) => [String(product.id), product])),
+    [catalogProducts],
+  );
+  const { ids: comparisonIds, products: comparisonProducts, toggle: toggleComparison } =
+    useProductComparison(comparisonListingsById, registeredProductsLoaded);
   const normalizedQuery = useMemo(() => normalizeSearchText(query), [query]);
   const scoredProducts = useMemo(
     () =>
@@ -758,6 +768,8 @@ export default function App() {
               artisan: product.vendorId?.name || "OzaBay maker",
               material: "Handmade",
               offer: product.offer,
+              craftState: product.craftState?.trim() || "",
+              refundsEnabled: product.refundsEnabled === true,
               regularPrice: product.discountPercent ? money(product.price) : "",
               vendorProduct: true,
             };
@@ -1822,6 +1834,11 @@ export default function App() {
             )}
             <CraftFilm />
             <MakerStories />
+            <ProductShowcase
+              products={catalogProducts}
+              onOpenProduct={(product) => setModal({ type: "product", product })}
+              onOpenCollection={openCollection}
+            />
             {registeredProductsError && (
               <div className="oz-container">
                 <p className="registered-products__error" role="alert">
@@ -1984,6 +2001,14 @@ export default function App() {
                     ))}
                   </div>
                 </div>
+                {comparisonProducts.length > 0 && (
+                  <ProductComparison
+                    products={comparisonProducts}
+                    onRemove={(id) => toggleComparison(String(id))}
+                    onView={(product) => setModal({ type: "product", product })}
+                  />
+                )}
+
                 {/* Loading state */}
                 {!registeredProductsLoaded && !registeredProductsError && (
                   <div className="catalog-loading">
@@ -2126,6 +2151,14 @@ export default function App() {
                             }}
                           >
                             Add to bag <span>↗</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="text-link product-compare-toggle"
+                            aria-pressed={comparisonIds.includes(String(product.id))}
+                            onClick={() => toggleComparison(String(product.id))}
+                          >
+                            {comparisonIds.includes(String(product.id)) ? "Remove from compare" : "Compare piece"}
                           </button>
                         </TiltCard>
                       </Reveal>

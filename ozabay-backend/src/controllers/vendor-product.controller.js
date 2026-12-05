@@ -18,6 +18,8 @@ const productFieldsSchema = Joi.object({
   name: Joi.string().trim().min(2).max(100).required(),
   description: Joi.string().trim().min(10).max(2000).required(),
   category: Joi.string().trim().min(2).max(60).required(),
+  craftState: Joi.string().trim().max(80).allow(""),
+  refundsEnabled: Joi.boolean(),
   price: Joi.number().positive().max(100000000).required(),
   discountPercent: Joi.number().integer().min(0).max(90).default(0),
   offer: Joi.string().trim().max(100).allow("").default(""),
@@ -92,6 +94,8 @@ const getValidatedProductFields = (body) => productFieldsSchema.validate({
   name: body.name,
   description: body.description,
   category: body.category,
+  ...(body.craftState !== undefined && { craftState: body.craftState }),
+  ...(body.refundsEnabled !== undefined && { refundsEnabled: body.refundsEnabled }),
   price: body.price,
   discountPercent: body.discountPercent === "" ? 0 : body.discountPercent,
   offer: body.offer,
@@ -117,7 +121,7 @@ const listStorefrontProducts = async (req, res, next) => {
     const products = await VendorProduct.find({
       vendorId: { $in: activeVendors.map((vendor) => vendor._id) },
     })
-      .select("name description category price discountPercent offer images video vendorId createdAt")
+      .select("name description category craftState refundsEnabled price discountPercent offer images video vendorId createdAt")
       .populate("vendorId", "name")
       .sort({ createdAt: -1 })
       .lean();

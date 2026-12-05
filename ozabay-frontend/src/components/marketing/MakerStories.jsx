@@ -30,7 +30,7 @@ export default function MakerStories() {
                   src={story.video}
                   poster={POSTERS[index]}
                   onError={(event) => {
-                    if (event.currentTarget.src !== story.fallback) {
+                    if (event.currentTarget.getAttribute("src") !== story.fallback) {
                       event.currentTarget.src = story.fallback;
                     }
                   }}

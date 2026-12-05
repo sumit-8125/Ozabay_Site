@@ -11,6 +11,7 @@ import CraftFilm from "./components/marketing/CraftFilm.jsx";
 import MakerStories from "./components/marketing/MakerStories.jsx";
 import ProductShowcase from "./components/marketing/ProductShowcase.jsx";
 import ProductComparison from "./components/product/ProductComparison.jsx";
+import CatalogSearch from "./components/product/CatalogSearch.jsx";
 import { useProductComparison } from "./hooks/useProductComparison.js";
 import { IMG } from "./data/assets.js";
 import { INDIA_CRAFTS } from "./data/regionalCrafts.js";
@@ -3140,86 +3141,23 @@ export default function App() {
               </>
             )}
             {modal === "search" && (
-              <>
-                <button className="modal-close" onClick={() => setModal(null)}>
-                  ×
-                </button>
-                <p className="eyebrow">Search OzaBay</p>
-                <h2>
-                  Find a <em>piece.</em>
-                </h2>
-                <div className="search-field">
-                  <input
-                    className="search-input"
-                    type="search"
-                    aria-label="Search products"
-                    autoFocus
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" && searchResults[0]) {
-                        event.preventDefault();
-                        setModal({
-                          type: "product",
-                          product: searchResults[0],
-                        });
-                      }
-                    }}
-                    placeholder="Search by product, craft, maker, place…"
-                  />
-                  {query && (
-                    <button
-                      type="button"
-                      className="search-clear"
-                      onClick={() => setQuery("")}
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-                <div className="search-results" aria-live="polite">
-                  {!query.trim() ? (
-                    <p className="search-results__message">
-                      Search names, crafts, makers, locations, or product
-                      details.
-                    </p>
-                  ) : searchResults.length ? (
-                    <>
-                      <p className="search-results__count">
-                        {searchMatches.length}{" "}
-                        {searchMatches.length === 1
-                          ? "matching piece"
-                          : "matching pieces"}
-                        {searchMatches.length > searchResults.length
-                          ? ` · showing the best ${searchResults.length}`
-                          : ""}
-                      </p>
-                      {searchResults.map((product) => (
-                        <button
-                          key={product.id}
-                          type="button"
-                          aria-label={`View ${product.name}, ${product.category}, ${product.price}`}
-                          onClick={() => setModal({ type: "product", product })}
-                        >
-                          <img loading="lazy" decoding="async" src={product.image} alt="" />
-                          <span>
-                            {product.name}
-                            <small>
-                              {product.category} · {product.artisan}
-                            </small>
-                          </span>
-                          <strong>{product.price}</strong>
-                        </button>
-                      ))}
-                    </>
-                  ) : (
-                    <p className="search-results__message">
-                      No matching products yet. Try a shorter name, craft,
-                      maker, or location.
-                    </p>
-                  )}
-                </div>
-              </>
+              <CatalogSearch
+                products={catalogProducts}
+                initialQuery={query}
+                loading={!registeredProductsLoaded}
+                error={registeredProductsError}
+                onRetry={() => window.location.reload()}
+                onClose={() => setModal(null)}
+                onProduct={(product) => setModal({ type: "product", product })}
+                onViewResults={(searchTerm) => {
+                  setQuery(searchTerm);
+                  setFilter("All");
+                  setPriceBand(null);
+                  setPage(1);
+                  setModal(null);
+                  go("products");
+                }}
+              />
             )}
             {modal === "account" && (
               <>

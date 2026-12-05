@@ -1,12 +1,14 @@
-import React from "react";
-
-export default function OrderLoadNotice({ loading = false, error = "", onRetry }) {
-  if (loading) return <p role="status" className="order-load-notice">Loading your orders…</p>;
-  if (!error) return null;
-  return (
-    <div role="alert" className="order-load-notice order-load-notice--error">
-      <span>{error}</span>
-      {typeof onRetry === "function" && <button type="button" onClick={onRetry}>Try again</button>}
-    </div>
-  );
+export default function OrderLoadNotice({ state, hasOrders, onRetry }) {
+  if (state === "loading") {
+    return <p role="status">{hasOrders ? "Updating your orders…" : "Loading your orders…"}</p>;
+  }
+  if (state === "error") {
+    return (
+      <div className="order-load-notice" role="status">
+        <p>{hasOrders ? "Couldn’t refresh your orders. Showing the last update." : "Couldn’t load your orders."}</p>
+        <button type="button" className="text-link" onClick={onRetry}>Try again</button>
+      </div>
+    );
+  }
+  return null;
 }

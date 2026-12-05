@@ -476,6 +476,33 @@ export default function App() {
     () => new Map(catalogProducts.map((product) => [String(product.id), product])),
     [catalogProducts],
   );
+  const sharedProductToken = useMemo(
+    () => new URLSearchParams(window.location.search).get("product"),
+    [],
+  );
+  useEffect(() => {
+    if (!sharedProductToken || !registeredProductsLoaded || vendorRoute) return;
+    let product = null;
+    if (sharedProductToken.startsWith("craft:")) {
+      const separator = sharedProductToken.indexOf("/");
+      if (separator > 6) {
+        const stateName = sharedProductToken.slice(6, separator);
+        const craftName = sharedProductToken.slice(separator + 1);
+        product = REGIONAL_CRAFT_PRODUCTS.find(
+          (item) => item.state === stateName && item.craft === craftName,
+        ) || null;
+      }
+    } else {
+      product = catalogProducts.find(
+        (item) => String(item.id) === sharedProductToken,
+      ) || null;
+    }
+    if (!product) return;
+    setModal({ type: "product", product });
+    const url = new URL(window.location.href);
+    url.searchParams.delete("product");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [catalogProducts, registeredProductsLoaded, sharedProductToken, vendorRoute]);
   const { ids: comparisonIds, products: comparisonProducts, toggle: toggleComparison } =
     useProductComparison(comparisonListingsById, registeredProductsLoaded);
   const normalizedQuery = useMemo(() => normalizeSearchText(query), [query]);
